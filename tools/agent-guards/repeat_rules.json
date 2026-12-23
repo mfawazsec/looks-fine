@@ -1,0 +1,20 @@
+[
+  {
+    "id": "zsh-unsplit-list",
+    "tool": "Bash|Monitor",
+    "pattern": "\\bfor\\s+\\w+\\s+in\\s+\\$\\{?[A-Za-z_]\\w*\\}?\\s*(;|\\n|$)",
+    "message": "zsh does not split an unquoted $VAR, so this loop may run once over the whole string. Use ${=VAR} or an array."
+  },
+  {
+    "id": "stage-everything",
+    "tool": "Bash",
+    "pattern": "\\bgit\\s+add\\s+(-A\\b|--all\\b|\\.(\\s|$))",
+    "message": "Stage files by name. Staging everything has picked up secrets and scratch files before."
+  },
+  {
+    "id": "global-pip",
+    "tool": "Bash",
+    "pattern": "(^|[;&|]\\s*)(sudo\\s+)?pip3?\\s+install\\b",
+    "message": "No global installs. Use a virtual environment or 'uv run --with'."
+  }
+]

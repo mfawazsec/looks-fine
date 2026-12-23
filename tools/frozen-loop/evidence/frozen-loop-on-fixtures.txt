@@ -1,0 +1,363 @@
+$ python3 frozen-loop.py FIXTURES
+HIGH  direct_boto3.py:5  [blocking-call]
+  what: boto3 put_object blocks inside async def handler
+  why:  a network call with retries runs on the loop
+  fix:  `await asyncio.to_thread(...)`, or an async client. In a thread, calls
+        that could never overlap now can: if the work is not thread safe, allow
+        one at a time (async with asyncio.Lock()).
+
+HIGH  direct_boto3_session.py:6  [blocking-call]
+  what: boto3 get_caller_identity blocks inside async def handler
+  why:  a network call with retries runs on the loop
+  fix:  `await asyncio.to_thread(...)`, or an async client. In a thread, calls
+        that could never overlap now can: if the work is not thread safe, allow
+        one at a time (async with asyncio.Lock()).
+
+HIGH  direct_boto3_table.py:5  [blocking-call]
+  what: boto3 get_item blocks inside async def handler
+  why:  a network call with retries runs on the loop
+  fix:  `await asyncio.to_thread(...)`, or an async client. In a thread, calls
+        that could never overlap now can: if the work is not thread safe, allow
+        one at a time (async with asyncio.Lock()).
+
+HIGH  direct_check_output.py:4  [blocking-call]
+  what: subprocess.check_output blocks inside async def handler
+  why:  the loop waits for the child process to finish
+  fix:  use asyncio.create_subprocess_exec, or `await asyncio.to_thread(...)`.
+        In a thread, calls that could never overlap now can: if the work is not
+        thread safe, allow one at a time (async with asyncio.Lock()).
+
+HIGH  direct_httpx_client.py:5  [blocking-call]
+  what: http-client.get blocks inside async def handler
+  why:  one slow server holds every request on this process
+  fix:  use httpx.AsyncClient or aiohttp, or `await asyncio.to_thread(...)`. In
+        a thread, calls that could never overlap now can: if the work is not
+        thread safe, allow one at a time (async with asyncio.Lock()).
+
+HIGH  direct_httpx_sync.py:4  [blocking-call]
+  what: httpx.get blocks inside async def handler
+  why:  one slow server holds every request on this process
+  fix:  use httpx.AsyncClient or aiohttp, or `await asyncio.to_thread(...)`. In
+        a thread, calls that could never overlap now can: if the work is not
+        thread safe, allow one at a time (async with asyncio.Lock()).
+
+HIGH  direct_input.py:4  [blocking-call]
+  what: input blocks inside async def handler
+  why:  the loop waits for someone to type
+  fix:  read input in a thread with `await asyncio.to_thread(input)`. In a
+        thread, calls that could never overlap now can: if the work is not
+        thread safe, allow one at a time (async with asyncio.Lock()).
+
+HIGH  direct_os_system.py:4  [blocking-call]
+  what: os.system blocks inside async def handler
+  why:  the loop waits for the child process to finish
+  fix:  use asyncio.create_subprocess_exec, or `await asyncio.to_thread(...)`.
+        In a thread, calls that could never overlap now can: if the work is not
+        thread safe, allow one at a time (async with asyncio.Lock()).
+
+HIGH  direct_popen_wait.py:5  [blocking-call]
+  what: popen.wait blocks inside async def handler
+  why:  the loop waits for the child process to finish
+  fix:  use asyncio.create_subprocess_exec, or `await asyncio.to_thread(...)`.
+        In a thread, calls that could never overlap now can: if the work is not
+        thread safe, allow one at a time (async with asyncio.Lock()).
+
+HIGH  direct_psycopg2.py:4  [blocking-call]
+  what: psycopg2.connect blocks inside async def handler
+  why:  a slow query or a dead database holds the loop
+  fix:  use an async driver, or `await asyncio.to_thread(...)`. In a thread,
+        calls that could never overlap now can: if the work is not thread safe,
+        allow one at a time (async with asyncio.Lock()).
+
+HIGH  direct_psycopg2.py:6  [blocking-call]
+  what: conn.execute blocks inside async def handler
+  why:  a slow query or a dead database holds the loop
+  fix:  use an async driver, or `await asyncio.to_thread(...)`. In a thread,
+        calls that could never overlap now can: if the work is not thread safe,
+        allow one at a time (async with asyncio.Lock()).
+
+HIGH  direct_psycopg2_cursor.py:5  [blocking-call]
+  what: conn.execute blocks inside async def handler
+  why:  a slow query or a dead database holds the loop
+  fix:  use an async driver, or `await asyncio.to_thread(...)`. In a thread,
+        calls that could never overlap now can: if the work is not thread safe,
+        allow one at a time (async with asyncio.Lock()).
+
+HIGH  direct_psycopg_sync.py:4  [blocking-call]
+  what: psycopg.connect blocks inside async def handler
+  why:  a slow query or a dead database holds the loop
+  fix:  use an async driver, or `await asyncio.to_thread(...)`. In a thread,
+        calls that could never overlap now can: if the work is not thread safe,
+        allow one at a time (async with asyncio.Lock()).
+
+HIGH  direct_pymongo.py:5  [blocking-call]
+  what: mongo.find_one blocks inside async def handler
+  why:  a slow query or a dead database holds the loop
+  fix:  use an async driver, or `await asyncio.to_thread(...)`. In a thread,
+        calls that could never overlap now can: if the work is not thread safe,
+        allow one at a time (async with asyncio.Lock()).
+
+HIGH  direct_pymysql.py:4  [blocking-call]
+  what: pymysql.connect blocks inside async def handler
+  why:  a slow query or a dead database holds the loop
+  fix:  use an async driver, or `await asyncio.to_thread(...)`. In a thread,
+        calls that could never overlap now can: if the work is not thread safe,
+        allow one at a time (async with asyncio.Lock()).
+
+HIGH  direct_requests_alias.py:4  [blocking-call]
+  what: requests.get blocks inside async def handler
+  why:  one slow server holds every request on this process
+  fix:  use httpx.AsyncClient or aiohttp, or `await asyncio.to_thread(...)`. In
+        a thread, calls that could never overlap now can: if the work is not
+        thread safe, allow one at a time (async with asyncio.Lock()).
+
+HIGH  direct_requests_session.py:5  [blocking-call]
+  what: http-client.post blocks inside async def handler
+  why:  one slow server holds every request on this process
+  fix:  use httpx.AsyncClient or aiohttp, or `await asyncio.to_thread(...)`. In
+        a thread, calls that could never overlap now can: if the work is not
+        thread safe, allow one at a time (async with asyncio.Lock()).
+
+HIGH  direct_sleep.py:4  [blocking-call]
+  what: time.sleep blocks inside async def handler
+  why:  nothing else runs until the sleep ends
+  fix:  use `await asyncio.sleep(...)`
+
+HIGH  direct_sleep_from.py:5  [blocking-call]
+  what: time.sleep blocks inside async def handler
+  why:  nothing else runs until the sleep ends
+  fix:  use `await asyncio.sleep(...)`
+
+HIGH  direct_subprocess.py:4  [blocking-call]
+  what: subprocess.run blocks inside async def handler
+  why:  the loop waits for the child process to finish
+  fix:  use asyncio.create_subprocess_exec, or `await asyncio.to_thread(...)`.
+        In a thread, calls that could never overlap now can: if the work is not
+        thread safe, allow one at a time (async with asyncio.Lock()).
+
+HIGH  direct_urlopen.py:4  [blocking-call]
+  what: urllib.request.urlopen blocks inside async def handler
+  why:  one slow server holds every request on this process
+  fix:  use httpx.AsyncClient or aiohttp, or `await asyncio.to_thread(...)`. In
+        a thread, calls that could never overlap now can: if the work is not
+        thread safe, allow one at a time (async with asyncio.Lock()).
+
+HIGH  direct_waitpid.py:4  [blocking-call]
+  what: os.waitpid blocks inside async def handler
+  why:  the loop waits for the child process to finish
+  fix:  use asyncio.create_subprocess_exec, or `await asyncio.to_thread(...)`.
+        In a thread, calls that could never overlap now can: if the work is not
+        thread safe, allow one at a time (async with asyncio.Lock()).
+
+HIGH  helper_constructor/a.py:8  [blocking-via-helper]
+  what: make -> __init__ -> time.sleep, the call is at
+        helper_constructor/a.py:5
+  why:  nothing else runs until the sleep ends
+  fix:  `await asyncio.to_thread(__init__, ...)`, or make the call async. In a
+        thread, calls that could never overlap now can: if the work is not
+        thread safe, allow one at a time (async with asyncio.Lock()).
+
+HIGH  helper_generator/a.py:8  [blocking-via-helper]
+  what: stream -> rows -> time.sleep, the call is at helper_generator/a.py:4
+  why:  nothing else runs until the sleep ends
+  fix:  `await asyncio.to_thread(rows, ...)`, or make the call async. In a
+        thread, calls that could never overlap now can: if the work is not
+        thread safe, allow one at a time (async with asyncio.Lock()).
+
+HIGH  helper_imported/app/api.py:4  [blocking-via-helper]
+  what: get_report -> load_rows -> requests.get, the call is at
+        helper_imported/app/db.py:4
+  why:  one slow server holds every request on this process
+  fix:  `await asyncio.to_thread(load_rows, ...)`, or make the call async. In a
+        thread, calls that could never overlap now can: if the work is not
+        thread safe, allow one at a time (async with asyncio.Lock()).
+
+HIGH  helper_method_and_self/a.py:12  [blocking-via-helper]
+  what: upload -> save -> boto3 put_object, the call is at
+        helper_method_and_self/a.py:7
+  why:  a network call with retries runs on the loop
+  fix:  `await asyncio.to_thread(save, ...)`, or make the call async. In a
+        thread, calls that could never overlap now can: if the work is not
+        thread safe, allow one at a time (async with asyncio.Lock()).
+
+HIGH  helper_relative_and_two_hops/app/api.py:4  [blocking-via-helper]
+  what: get_report -> build -> load_rows -> requests.get, the call is at
+        helper_relative_and_two_hops/app/db.py:4
+  why:  one slow server holds every request on this process
+  fix:  `await asyncio.to_thread(build, ...)`, or make the call async. In a
+        thread, calls that could never overlap now can: if the work is not
+        thread safe, allow one at a time (async with asyncio.Lock()).
+
+HIGH  helper_same_module/a.py:7  [blocking-via-helper]
+  what: get_report -> load_rows -> requests.get, the call is at
+        helper_same_module/a.py:4
+  why:  one slow server holds every request on this process
+  fix:  `await asyncio.to_thread(load_rows, ...)`, or make the call async. In a
+        thread, calls that could never overlap now can: if the work is not
+        thread safe, allow one at a time (async with asyncio.Lock()).
+
+HIGH  wrapper_call_then_await.py:4  [sync-wrapper]
+  what: async def wrapper calls func(...) inline, so a plain def passed in runs
+        on the loop
+  why:  frameworks run a plain def in a thread; this wrapper takes that away
+  fix:  await it if it is a coroutine function, else `await
+        asyncio.to_thread(func, ...)`. In a thread, calls that could never
+        overlap now can: if the work is not thread safe, allow one at a time
+        (async with asyncio.Lock()).
+
+HIGH  wrapper_checked_branch.py:6  [sync-wrapper]
+  what: async def wrapper calls func(...) inline, so a plain def passed in runs
+        on the loop
+  why:  frameworks run a plain def in a thread; this wrapper takes that away
+  fix:  await it if it is a coroutine function, else `await
+        asyncio.to_thread(func, ...)`. In a thread, calls that could never
+        overlap now can: if the work is not thread safe, allow one at a time
+        (async with asyncio.Lock()).
+
+HIGH  wrapper_decorator.py:3  [sync-wrapper]
+  what: async def wrapper calls func(...) inline, so a plain def passed in runs
+        on the loop
+  why:  frameworks run a plain def in a thread; this wrapper takes that away
+  fix:  await it if it is a coroutine function, else `await
+        asyncio.to_thread(func, ...)`. In a thread, calls that could never
+        overlap now can: if the work is not thread safe, allow one at a time
+        (async with asyncio.Lock()).
+
+HIGH  wrapper_registration.py:3  [sync-wrapper]
+  what: async def wrapper calls func(...) inline, so a plain def passed in runs
+        on the loop
+  why:  frameworks run a plain def in a thread; this wrapper takes that away
+  fix:  await it if it is a coroutine function, else `await
+        asyncio.to_thread(func, ...)`. In a thread, calls that could never
+        overlap now can: if the work is not thread safe, allow one at a time
+        (async with asyncio.Lock()).
+
+MEDIUM  direct_asyncio_lock.py:6  [blocking-call]
+  what: lock.acquire blocks inside async def handler
+  why:  waits on a thread or lock while the loop is stopped
+  fix:  await it (asyncio.wrap_future), or wait in a thread
+
+MEDIUM  direct_dns.py:4  [blocking-call]
+  what: socket.getaddrinfo blocks inside async def handler
+  why:  name lookup or connect runs on the loop
+  fix:  use loop.getaddrinfo / asyncio.open_connection
+
+MEDIUM  direct_future_result.py:6  [blocking-call]
+  what: future.result blocks inside async def handler
+  why:  waits on a thread or lock while the loop is stopped
+  fix:  await it (asyncio.wrap_future), or wait in a thread
+
+MEDIUM  direct_lock.py:5  [blocking-call]
+  what: lock.acquire blocks inside async def handler
+  why:  waits on a thread or lock while the loop is stopped
+  fix:  await it (asyncio.wrap_future), or wait in a thread
+
+MEDIUM  direct_queue.py:5  [blocking-call]
+  what: queue.get blocks inside async def handler
+  why:  waits on a thread or lock while the loop is stopped
+  fix:  await it (asyncio.wrap_future), or wait in a thread
+
+MEDIUM  direct_redis.py:5  [blocking-call]
+  what: redis get blocks inside async def handler
+  why:  usually fast, but a slow or dead server holds the loop
+  fix:  use the asyncio client (redis.asyncio), or a thread
+
+MEDIUM  direct_redis_asyncio.py:6  [blocking-call]
+  what: redis ping blocks inside async def handler
+  why:  usually fast, but a slow or dead server holds the loop
+  fix:  use the asyncio client (redis.asyncio), or a thread
+
+MEDIUM  direct_sqlite.py:5  [blocking-call]
+  what: sqlite.execute blocks inside async def handler
+  why:  disk and lock waits happen on the loop
+  fix:  use aiosqlite, or `await asyncio.to_thread(...)`. In a thread, calls
+        that could never overlap now can: if the work is not thread safe, allow
+        one at a time (async with asyncio.Lock()).
+
+MEDIUM  wrapper_dispatcher_parameter.py:2  [sync-wrapper]
+  what: async def dispatch calls handler(...) inline, so a plain def passed in
+        runs on the loop
+  why:  frameworks run a plain def in a thread; this wrapper takes that away
+  fix:  await it if it is a coroutine function, else `await
+        asyncio.to_thread(handler, ...)`. In a thread, calls that could never
+        overlap now can: if the work is not thread safe, allow one at a time
+        (async with asyncio.Lock()).
+
+MEDIUM  wrapper_exit_stack.py:2  [sync-wrapper]
+  what: async def run calls holder.callback(...) inline, so a plain def passed
+        in runs on the loop
+  why:  frameworks run a plain def in a thread; this wrapper takes that away
+  fix:  await it if it is a coroutine function, else `await
+        asyncio.to_thread(holder.callback, ...)`. In a thread, calls that could
+        never overlap now can: if the work is not thread safe, allow one at a
+        time (async with asyncio.Lock()).
+
+MEDIUM  wrapper_getattr.py:2  [sync-wrapper]
+  what: async def dispatch calls getattr(obj, name)(...) inline, so a plain def
+        passed in runs on the loop
+  why:  frameworks run a plain def in a thread; this wrapper takes that away
+  fix:  await it if it is a coroutine function, else `await
+        asyncio.to_thread(getattr(obj, name), ...)`. In a thread, calls that
+        could never overlap now can: if the work is not thread safe, allow one
+        at a time (async with asyncio.Lock()).
+
+MEDIUM  wrapper_looked_up_attribute.py:2  [sync-wrapper]
+  what: async def dispatch calls route.endpoint(...) inline, so a plain def
+        passed in runs on the loop
+  why:  frameworks run a plain def in a thread; this wrapper takes that away
+  fix:  await it if it is a coroutine function, else `await
+        asyncio.to_thread(route.endpoint, ...)`. In a thread, calls that could
+        never overlap now can: if the work is not thread safe, allow one at a
+        time (async with asyncio.Lock()).
+
+MEDIUM  wrapper_looked_up_item.py:3  [sync-wrapper]
+  what: async def dispatch calls HANDLERS[name](...) inline, so a plain def
+        passed in runs on the loop
+  why:  frameworks run a plain def in a thread; this wrapper takes that away
+  fix:  await it if it is a coroutine function, else `await
+        asyncio.to_thread(HANDLERS[name], ...)`. In a thread, calls that could
+        never overlap now can: if the work is not thread safe, allow one at a
+        time (async with asyncio.Lock()).
+
+MEDIUM  wrapper_looked_up_local.py:3  [sync-wrapper]
+  what: async def dispatch calls handler(...) inline, so a plain def passed in
+        runs on the loop
+  why:  frameworks run a plain def in a thread; this wrapper takes that away
+  fix:  await it if it is a coroutine function, else `await
+        asyncio.to_thread(handler, ...)`. In a thread, calls that could never
+        overlap now can: if the work is not thread safe, allow one at a time
+        (async with asyncio.Lock()).
+
+MEDIUM  wrapper_plural_getter.py:2  [sync-wrapper]
+  what: async def run calls holder.failure_handler(...) inline, so a plain def
+        passed in runs on the loop
+  why:  frameworks run a plain def in a thread; this wrapper takes that away
+  fix:  await it if it is a coroutine function, else `await
+        asyncio.to_thread(holder.failure_handler, ...)`. In a thread, calls
+        that could never overlap now can: if the work is not thread safe, allow
+        one at a time (async with asyncio.Lock()).
+
+MEDIUM  wrapper_router_factory.py:3  [sync-wrapper]
+  what: async def route calls handler(...) inline, so a plain def passed in
+        runs on the loop
+  why:  frameworks run a plain def in a thread; this wrapper takes that away
+  fix:  await it if it is a coroutine function, else `await
+        asyncio.to_thread(handler, ...)`. In a thread, calls that could never
+        overlap now can: if the work is not thread safe, allow one at a time
+        (async with asyncio.Lock()).
+
+LOW  direct_file_read.py:5  [blocking-call]
+  what: open().read blocks inside async def handler
+  why:  a large or network-mounted file is read on the loop
+  fix:  `await asyncio.to_thread(...)` if the file can be large. In a thread,
+        calls that could never overlap now can: if the work is not thread safe,
+        allow one at a time (async with asyncio.Lock()).
+
+LOW  direct_path_read.py:4  [blocking-call]
+  what: open().read_text blocks inside async def handler
+  why:  a large or network-mounted file is read on the loop
+  fix:  `await asyncio.to_thread(...)` if the file can be large. In a thread,
+        calls that could never overlap now can: if the work is not thread safe,
+        allow one at a time (async with asyncio.Lock()).
+
+50 finding(s) (32 high, 16 medium, 2 low) in 54 file(s) parsed, 0 item(s) not checked.

@@ -1,0 +1,37 @@
+DEMO DATA: a made-up project written to a temporary folder.
+
+HIGH  app/reports.py:11  [blocking-call]
+  what: time.sleep blocks inside async def export
+  why:  nothing else runs until the sleep ends
+  fix:  use `await asyncio.sleep(...)`
+
+HIGH  app/reports.py:15  [blocking-via-helper]
+  what: get_report -> load_rows -> requests.get, the call is at app/db.py:5
+  why:  one slow server holds every request on this process
+  fix:  `await asyncio.to_thread(load_rows, ...)`, or make the call async. In a
+        thread, calls that could never overlap now can: if the work is not
+        thread safe, allow one at a time (async with asyncio.Lock()).
+
+HIGH  app/util.py:3  [sync-wrapper]
+  what: async def wrapper calls func(...) inline, so a plain def passed in runs
+        on the loop
+  why:  frameworks run a plain def in a thread; this wrapper takes that away
+  fix:  await it if it is a coroutine function, else `await
+        asyncio.to_thread(func, ...)`. In a thread, calls that could never
+        overlap now can: if the work is not thread safe, allow one at a time
+        (async with asyncio.Lock()).
+
+NOT CHECKED (no result for these, they are not a pass):
+  - app/broken.py: does not parse with Python 3.9: line 1: invalid syntax
+
+3 finding(s) (3 high, 0 medium, 0 low) in 3 file(s) parsed, 1 item(s) not checked.
+
+Healthy, so not flagged: healthy() in app/reports.py (awaits and uses a
+thread) and plain_endpoint() (a plain def, which runs in a thread).
+
+LIVE MEASUREMENT on 127.0.0.1: a 3.1 s call is running, /health is probed
+8 times, every 0.5 s, with a 0.25 s timeout.
+
+  time.sleep on the loop  6 of 8 probes failed; ok latency median 0.9 ms, max 0.9 ms
+  asyncio.to_thread       0 of 8 probes failed; ok latency median 0.9 ms, max 1.0 ms
+

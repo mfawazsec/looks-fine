@@ -1,0 +1,141 @@
+blocked run 1
+  probe  1 sent   1.00 s  timeout     5001.7 ms
+  probe  2 sent   6.00 s  timeout     5001.8 ms
+  probe  3 sent  11.01 s  timeout     5001.7 ms
+  probe  4 sent  16.00 s  timeout     5002.2 ms
+  probe  5 sent  21.00 s  timeout     5001.9 ms
+  probe  6 sent  26.00 s  timeout     5001.8 ms
+  probe  7 sent  31.00 s  timeout     5001.8 ms
+  probe  8 sent  36.00 s  timeout     5002.1 ms
+  probe  9 sent  41.01 s  timeout     5001.7 ms
+  probe 10 sent  46.01 s  ok          4002.7 ms
+  9 of 10 probes failed; slowest /items 48900.9 ms; restart: at 16.01 s
+
+blocked run 2
+  probe  1 sent   1.00 s  timeout     5002.3 ms
+  probe  2 sent   6.00 s  timeout     5002.3 ms
+  probe  3 sent  11.01 s  timeout     5001.7 ms
+  probe  4 sent  16.00 s  timeout     5000.9 ms
+  probe  5 sent  21.00 s  timeout     5001.8 ms
+  probe  6 sent  26.01 s  timeout     5001.9 ms
+  probe  7 sent  31.00 s  timeout     5002.0 ms
+  probe  8 sent  36.01 s  timeout     5001.7 ms
+  probe  9 sent  41.01 s  timeout     5001.7 ms
+  probe 10 sent  46.01 s  ok          4003.5 ms
+  9 of 10 probes failed; slowest /items 48902.1 ms; restart: at 16.01 s
+
+blocked run 3
+  probe  1 sent   1.00 s  timeout     5006.1 ms
+  probe  2 sent   6.01 s  timeout     5003.0 ms
+  probe  3 sent  11.01 s  timeout     5004.0 ms
+  probe  4 sent  16.01 s  timeout     5002.0 ms
+  probe  5 sent  21.00 s  timeout     5002.9 ms
+  probe  6 sent  26.01 s  timeout     5002.7 ms
+  probe  7 sent  31.01 s  timeout     5003.0 ms
+  probe  8 sent  36.01 s  timeout     5002.0 ms
+  probe  9 sent  41.00 s  timeout     5003.0 ms
+  probe 10 sent  46.01 s  ok          3999.7 ms
+  9 of 10 probes failed; slowest /items 48898.2 ms; restart: at 16.01 s
+
+blocked overlap test, 2 calls of 1 s sent together
+  round 1  right total 2.014 s  tenant-a-1 wrote to tenant-a-1, tenant-b-1 wrote to tenant-b-1
+  round 2  right total 2.017 s  tenant-a-2 wrote to tenant-a-2, tenant-b-2 wrote to tenant-b-2
+  round 3  right total 2.011 s  tenant-a-3 wrote to tenant-a-3, tenant-b-3 wrote to tenant-b-3
+  round 4  right total 2.014 s  tenant-a-4 wrote to tenant-a-4, tenant-b-4 wrote to tenant-b-4
+  round 5  right total 2.013 s  tenant-a-5 wrote to tenant-a-5, tenant-b-5 wrote to tenant-b-5
+  0 of 5 rounds wrong
+
+thread run 1
+  probe  1 sent   1.01 s  ok             1.9 ms
+  probe  2 sent   6.00 s  ok             1.9 ms
+  probe  3 sent  11.00 s  ok             1.0 ms
+  probe  4 sent  16.00 s  ok             1.5 ms
+  probe  5 sent  21.00 s  ok             1.0 ms
+  probe  6 sent  26.00 s  ok             1.9 ms
+  probe  7 sent  31.00 s  ok             1.5 ms
+  probe  8 sent  36.01 s  ok             1.3 ms
+  probe  9 sent  41.01 s  ok             1.0 ms
+  probe 10 sent  46.01 s  ok             2.8 ms
+  0 of 10 probes failed; slowest /items 2.5 ms; restart: never
+
+thread run 2
+  probe  1 sent   1.00 s  ok             2.0 ms
+  probe  2 sent   6.00 s  ok             1.5 ms
+  probe  3 sent  11.01 s  ok             1.2 ms
+  probe  4 sent  16.01 s  ok             1.9 ms
+  probe  5 sent  21.01 s  ok             1.7 ms
+  probe  6 sent  26.01 s  ok             2.5 ms
+  probe  7 sent  31.00 s  ok             1.4 ms
+  probe  8 sent  36.00 s  ok             1.6 ms
+  probe  9 sent  41.01 s  ok             1.3 ms
+  probe 10 sent  46.00 s  ok             1.5 ms
+  0 of 10 probes failed; slowest /items 4.9 ms; restart: never
+
+thread run 3
+  probe  1 sent   1.00 s  ok             1.5 ms
+  probe  2 sent   6.01 s  ok             1.4 ms
+  probe  3 sent  11.00 s  ok             1.6 ms
+  probe  4 sent  16.01 s  ok             1.3 ms
+  probe  5 sent  21.01 s  ok             2.9 ms
+  probe  6 sent  26.00 s  ok             1.6 ms
+  probe  7 sent  31.01 s  ok             1.8 ms
+  probe  8 sent  36.00 s  ok             1.7 ms
+  probe  9 sent  41.00 s  ok             2.0 ms
+  probe 10 sent  46.00 s  ok             1.5 ms
+  0 of 10 probes failed; slowest /items 6.3 ms; restart: never
+
+thread overlap test, 2 calls of 1 s sent together
+  round 1  WRONG total 1.014 s  tenant-a-1 wrote to tenant-a-1, tenant-b-1 wrote to tenant-a-1
+  round 2  WRONG total 1.003 s  tenant-a-2 wrote to tenant-b-2, tenant-b-2 wrote to tenant-b-2
+  round 3  WRONG total 1.003 s  tenant-a-3 wrote to tenant-b-3, tenant-b-3 wrote to tenant-b-3
+  round 4  WRONG total 1.010 s  tenant-a-4 wrote to tenant-b-4, tenant-b-4 wrote to tenant-b-4
+  round 5  WRONG total 1.012 s  tenant-a-5 wrote to tenant-a-5, tenant-b-5 wrote to tenant-a-5
+  5 of 5 rounds wrong
+
+thread_one_at_a_time run 1
+  probe  1 sent   1.01 s  ok             1.5 ms
+  probe  2 sent   6.01 s  ok             1.3 ms
+  probe  3 sent  11.00 s  ok             1.4 ms
+  probe  4 sent  16.00 s  ok             1.4 ms
+  probe  5 sent  21.01 s  ok             1.6 ms
+  probe  6 sent  26.00 s  ok             1.3 ms
+  probe  7 sent  31.01 s  ok             1.3 ms
+  probe  8 sent  36.00 s  ok             1.4 ms
+  probe  9 sent  41.00 s  ok             1.3 ms
+  probe 10 sent  46.01 s  ok             2.9 ms
+  0 of 10 probes failed; slowest /items 2.0 ms; restart: never
+
+thread_one_at_a_time run 2
+  probe  1 sent   1.00 s  ok             1.3 ms
+  probe  2 sent   6.00 s  ok             1.9 ms
+  probe  3 sent  11.01 s  ok             1.7 ms
+  probe  4 sent  16.00 s  ok             1.3 ms
+  probe  5 sent  21.01 s  ok             1.2 ms
+  probe  6 sent  26.00 s  ok             1.5 ms
+  probe  7 sent  31.00 s  ok             1.0 ms
+  probe  8 sent  36.00 s  ok             1.6 ms
+  probe  9 sent  41.01 s  ok             1.1 ms
+  probe 10 sent  46.01 s  ok             1.2 ms
+  0 of 10 probes failed; slowest /items 6.9 ms; restart: never
+
+thread_one_at_a_time run 3
+  probe  1 sent   1.00 s  ok             1.5 ms
+  probe  2 sent   6.00 s  ok             1.1 ms
+  probe  3 sent  11.01 s  ok             1.4 ms
+  probe  4 sent  16.01 s  ok             1.3 ms
+  probe  5 sent  21.00 s  ok             1.3 ms
+  probe  6 sent  26.00 s  ok             1.5 ms
+  probe  7 sent  31.01 s  ok             1.4 ms
+  probe  8 sent  36.01 s  ok             3.8 ms
+  probe  9 sent  41.00 s  ok             1.3 ms
+  probe 10 sent  46.01 s  ok             1.0 ms
+  0 of 10 probes failed; slowest /items 2.8 ms; restart: never
+
+thread_one_at_a_time overlap test, 2 calls of 1 s sent together
+  round 1  right total 2.014 s  tenant-a-1 wrote to tenant-a-1, tenant-b-1 wrote to tenant-b-1
+  round 2  right total 2.009 s  tenant-a-2 wrote to tenant-a-2, tenant-b-2 wrote to tenant-b-2
+  round 3  right total 2.015 s  tenant-a-3 wrote to tenant-a-3, tenant-b-3 wrote to tenant-b-3
+  round 4  right total 2.019 s  tenant-a-4 wrote to tenant-a-4, tenant-b-4 wrote to tenant-b-4
+  round 5  right total 2.024 s  tenant-a-5 wrote to tenant-a-5, tenant-b-5 wrote to tenant-b-5
+  0 of 5 rounds wrong
+

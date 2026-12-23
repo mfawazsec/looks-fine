@@ -1,0 +1,4 @@
+Installed 14 packages in 33ms
+fastapi 0.168.4
+/plain   endpoint running: /health answered in 1.4 ms
+/wrapped endpoint running: /health answered in 1508.7 ms

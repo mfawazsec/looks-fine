@@ -1,0 +1,20 @@
+$ ruff --version
+ruff 0.17.8
+$ ruff check --isolated --select ASYNC .
+direct_check_output.py:4:5: ASYNC221 Async functions should not run processes with blocking methods
+direct_file_read.py:4:10: ASYNC230 Async functions should not open files with blocking methods like `open`
+direct_httpx_client.py:5:9: ASYNC212 Blocking httpx method c.get() in async context, use httpx.AsyncClient
+direct_httpx_sync.py:4:5: ASYNC210 Async functions should not call blocking HTTP methods
+direct_input.py:4:5: ASYNC250 Blocking call to `input()` in async context
+direct_os_system.py:4:5: ASYNC221 Async functions should not run processes with blocking methods
+direct_path_read.py:4:5: ASYNC240 Async functions should not perform blocking pathlib.Path operations
+direct_popen_wait.py:4:9: ASYNC220 Async functions should not create subprocesses with blocking methods
+direct_requests_alias.py:4:5: ASYNC210 Async functions should not call blocking HTTP methods
+direct_sleep.py:4:5: ASYNC251 Async functions should not call `time.sleep`
+direct_sleep_from.py:5:5: ASYNC251 Async functions should not call `time.sleep`
+direct_subprocess.py:4:5: ASYNC221 Async functions should not run processes with blocking methods
+direct_urlopen.py:4:5: ASYNC210 Async functions should not call blocking HTTP methods
+direct_waitpid.py:4:5: ASYNC222 Async functions should not wait on processes with blocking methods
+Found 14 errors.
+$ ruff check --isolated --select ASYNC --preview . (last line)
+Found 14 errors.

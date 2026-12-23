@@ -1,0 +1,1590 @@
+{
+  "demo_data": true,
+  "measured_at": "2026-12-23T13:19:47+05:30",
+  "environment": {
+    "machine": {
+      "system": "Darwin",
+      "release": "27.2.0",
+      "arch": "arm64",
+      "cpu_count": 12,
+      "model": "Mac16,8",
+      "cpu": "Apple M4 Pro"
+    },
+    "python": "3.13.15",
+    "fastapi": "0.168.4",
+    "uvicorn": "0.58.0"
+  },
+  "scenario": {
+    "slow_call_s": 50,
+    "period_s": 5.0,
+    "timeout_s": 5.0,
+    "probes": 10,
+    "first_probe_at_s": 1.0,
+    "failure_threshold": 3,
+    "overlap_call_s": 1.0,
+    "overlap_rounds": 5
+  },
+  "summary": {
+    "blocked": {
+      "probes_failed_per_run": [
+        9,
+        9,
+        9
+      ],
+      "probes_per_run": 10,
+      "overlap_rounds_wrong": 0,
+      "overlap_rounds": 5,
+      "overlap_total_s": [
+        2.014,
+        2.017,
+        2.011,
+        2.014,
+        2.013
+      ]
+    },
+    "thread": {
+      "probes_failed_per_run": [
+        0,
+        0,
+        0
+      ],
+      "probes_per_run": 10,
+      "overlap_rounds_wrong": 5,
+      "overlap_rounds": 5,
+      "overlap_total_s": [
+        1.014,
+        1.003,
+        1.003,
+        1.01,
+        1.012
+      ]
+    },
+    "thread_one_at_a_time": {
+      "probes_failed_per_run": [
+        0,
+        0,
+        0
+      ],
+      "probes_per_run": 10,
+      "overlap_rounds_wrong": 0,
+      "overlap_rounds": 5,
+      "overlap_total_s": [
+        2.014,
+        2.009,
+        2.015,
+        2.019,
+        2.024
+      ]
+    }
+  },
+  "overlap": {
+    "blocked": {
+      "rounds": [
+        {
+          "round": 1,
+          "replies": [
+            {
+              "asked_for": "tenant-a-1",
+              "wrote_to": "tenant-a-1"
+            },
+            {
+              "asked_for": "tenant-b-1",
+              "wrote_to": "tenant-b-1"
+            }
+          ],
+          "total_s": 2.014,
+          "wrong": false
+        },
+        {
+          "round": 2,
+          "replies": [
+            {
+              "asked_for": "tenant-a-2",
+              "wrote_to": "tenant-a-2"
+            },
+            {
+              "asked_for": "tenant-b-2",
+              "wrote_to": "tenant-b-2"
+            }
+          ],
+          "total_s": 2.017,
+          "wrong": false
+        },
+        {
+          "round": 3,
+          "replies": [
+            {
+              "asked_for": "tenant-a-3",
+              "wrote_to": "tenant-a-3"
+            },
+            {
+              "asked_for": "tenant-b-3",
+              "wrote_to": "tenant-b-3"
+            }
+          ],
+          "total_s": 2.011,
+          "wrong": false
+        },
+        {
+          "round": 4,
+          "replies": [
+            {
+              "asked_for": "tenant-a-4",
+              "wrote_to": "tenant-a-4"
+            },
+            {
+              "asked_for": "tenant-b-4",
+              "wrote_to": "tenant-b-4"
+            }
+          ],
+          "total_s": 2.014,
+          "wrong": false
+        },
+        {
+          "round": 5,
+          "replies": [
+            {
+              "asked_for": "tenant-a-5",
+              "wrote_to": "tenant-a-5"
+            },
+            {
+              "asked_for": "tenant-b-5",
+              "wrote_to": "tenant-b-5"
+            }
+          ],
+          "total_s": 2.013,
+          "wrong": false
+        }
+      ],
+      "rounds_wrong": 0
+    },
+    "thread": {
+      "rounds": [
+        {
+          "round": 1,
+          "replies": [
+            {
+              "asked_for": "tenant-a-1",
+              "wrote_to": "tenant-a-1"
+            },
+            {
+              "asked_for": "tenant-b-1",
+              "wrote_to": "tenant-a-1"
+            }
+          ],
+          "total_s": 1.014,
+          "wrong": true
+        },
+        {
+          "round": 2,
+          "replies": [
+            {
+              "asked_for": "tenant-a-2",
+              "wrote_to": "tenant-b-2"
+            },
+            {
+              "asked_for": "tenant-b-2",
+              "wrote_to": "tenant-b-2"
+            }
+          ],
+          "total_s": 1.003,
+          "wrong": true
+        },
+        {
+          "round": 3,
+          "replies": [
+            {
+              "asked_for": "tenant-a-3",
+              "wrote_to": "tenant-b-3"
+            },
+            {
+              "asked_for": "tenant-b-3",
+              "wrote_to": "tenant-b-3"
+            }
+          ],
+          "total_s": 1.003,
+          "wrong": true
+        },
+        {
+          "round": 4,
+          "replies": [
+            {
+              "asked_for": "tenant-a-4",
+              "wrote_to": "tenant-b-4"
+            },
+            {
+              "asked_for": "tenant-b-4",
+              "wrote_to": "tenant-b-4"
+            }
+          ],
+          "total_s": 1.01,
+          "wrong": true
+        },
+        {
+          "round": 5,
+          "replies": [
+            {
+              "asked_for": "tenant-a-5",
+              "wrote_to": "tenant-a-5"
+            },
+            {
+              "asked_for": "tenant-b-5",
+              "wrote_to": "tenant-a-5"
+            }
+          ],
+          "total_s": 1.012,
+          "wrong": true
+        }
+      ],
+      "rounds_wrong": 5
+    },
+    "thread_one_at_a_time": {
+      "rounds": [
+        {
+          "round": 1,
+          "replies": [
+            {
+              "asked_for": "tenant-a-1",
+              "wrote_to": "tenant-a-1"
+            },
+            {
+              "asked_for": "tenant-b-1",
+              "wrote_to": "tenant-b-1"
+            }
+          ],
+          "total_s": 2.014,
+          "wrong": false
+        },
+        {
+          "round": 2,
+          "replies": [
+            {
+              "asked_for": "tenant-a-2",
+              "wrote_to": "tenant-a-2"
+            },
+            {
+              "asked_for": "tenant-b-2",
+              "wrote_to": "tenant-b-2"
+            }
+          ],
+          "total_s": 2.009,
+          "wrong": false
+        },
+        {
+          "round": 3,
+          "replies": [
+            {
+              "asked_for": "tenant-a-3",
+              "wrote_to": "tenant-a-3"
+            },
+            {
+              "asked_for": "tenant-b-3",
+              "wrote_to": "tenant-b-3"
+            }
+          ],
+          "total_s": 2.015,
+          "wrong": false
+        },
+        {
+          "round": 4,
+          "replies": [
+            {
+              "asked_for": "tenant-a-4",
+              "wrote_to": "tenant-a-4"
+            },
+            {
+              "asked_for": "tenant-b-4",
+              "wrote_to": "tenant-b-4"
+            }
+          ],
+          "total_s": 2.019,
+          "wrong": false
+        },
+        {
+          "round": 5,
+          "replies": [
+            {
+              "asked_for": "tenant-a-5",
+              "wrote_to": "tenant-a-5"
+            },
+            {
+              "asked_for": "tenant-b-5",
+              "wrote_to": "tenant-b-5"
+            }
+          ],
+          "total_s": 2.024,
+          "wrong": false
+        }
+      ],
+      "rounds_wrong": 0
+    }
+  },
+  "kubernetes_restart_derived": {
+    "this_scenario": {
+      "periodSeconds": 5,
+      "timeoutSeconds": 5,
+      "failureThreshold": 3,
+      "earliest_s": 15,
+      "latest_s": 20,
+      "working": "first failing probe starts 0 to 5 s after the block, two more periods of 5 s, then a 5 s timeout"
+    },
+    "kubernetes_defaults": {
+      "periodSeconds": 10,
+      "timeoutSeconds": 1,
+      "failureThreshold": 3,
+      "earliest_s": 21,
+      "latest_s": 31,
+      "working": "first failing probe starts 0 to 10 s after the block, two more periods of 10 s, then a 1 s timeout"
+    }
+  },
+  "runs": [
+    {
+      "mode": "blocked",
+      "slow_request": {
+        "n": 1,
+        "sent_s": 0.0,
+        "result": "ok",
+        "latency_ms": 50002.2
+      },
+      "probes": [
+        {
+          "n": 1,
+          "sent_s": 1.005,
+          "result": "timeout",
+          "latency_ms": 5001.7
+        },
+        {
+          "n": 2,
+          "sent_s": 6.005,
+          "result": "timeout",
+          "latency_ms": 5001.8
+        },
+        {
+          "n": 3,
+          "sent_s": 11.005,
+          "result": "timeout",
+          "latency_ms": 5001.7
+        },
+        {
+          "n": 4,
+          "sent_s": 16.005,
+          "result": "timeout",
+          "latency_ms": 5002.2
+        },
+        {
+          "n": 5,
+          "sent_s": 21.005,
+          "result": "timeout",
+          "latency_ms": 5001.9
+        },
+        {
+          "n": 6,
+          "sent_s": 26.004,
+          "result": "timeout",
+          "latency_ms": 5001.8
+        },
+        {
+          "n": 7,
+          "sent_s": 31.005,
+          "result": "timeout",
+          "latency_ms": 5001.8
+        },
+        {
+          "n": 8,
+          "sent_s": 36.004,
+          "result": "timeout",
+          "latency_ms": 5002.1
+        },
+        {
+          "n": 9,
+          "sent_s": 41.005,
+          "result": "timeout",
+          "latency_ms": 5001.7
+        },
+        {
+          "n": 10,
+          "sent_s": 46.005,
+          "result": "ok",
+          "latency_ms": 4002.7
+        }
+      ],
+      "other_requests": [
+        {
+          "n": 1,
+          "sent_s": 1.105,
+          "result": "ok",
+          "latency_ms": 48900.9
+        },
+        {
+          "n": 2,
+          "sent_s": 6.105,
+          "result": "ok",
+          "latency_ms": 43901.1
+        },
+        {
+          "n": 3,
+          "sent_s": 11.105,
+          "result": "ok",
+          "latency_ms": 38901.5
+        },
+        {
+          "n": 4,
+          "sent_s": 16.105,
+          "result": "ok",
+          "latency_ms": 33901.6
+        },
+        {
+          "n": 5,
+          "sent_s": 21.105,
+          "result": "ok",
+          "latency_ms": 28901.9
+        },
+        {
+          "n": 6,
+          "sent_s": 26.105,
+          "result": "ok",
+          "latency_ms": 23902.8
+        },
+        {
+          "n": 7,
+          "sent_s": 31.103,
+          "result": "ok",
+          "latency_ms": 18903.9
+        },
+        {
+          "n": 8,
+          "sent_s": 36.105,
+          "result": "ok",
+          "latency_ms": 13902.8
+        },
+        {
+          "n": 9,
+          "sent_s": 41.105,
+          "result": "ok",
+          "latency_ms": 8902.3
+        },
+        {
+          "n": 10,
+          "sent_s": 46.105,
+          "result": "ok",
+          "latency_ms": 3902.9
+        }
+      ],
+      "run": 1,
+      "probes_failed": 9,
+      "restart": {
+        "probe_numbers": [
+          1,
+          2,
+          3
+        ],
+        "second": 16.01,
+        "working": "probe 3 sent at 11.01 s + 5 s timeout"
+      }
+    },
+    {
+      "mode": "blocked",
+      "slow_request": {
+        "n": 1,
+        "sent_s": 0.0,
+        "result": "ok",
+        "latency_ms": 50004.1
+      },
+      "probes": [
+        {
+          "n": 1,
+          "sent_s": 1.005,
+          "result": "timeout",
+          "latency_ms": 5002.3
+        },
+        {
+          "n": 2,
+          "sent_s": 6.005,
+          "result": "timeout",
+          "latency_ms": 5002.3
+        },
+        {
+          "n": 3,
+          "sent_s": 11.005,
+          "result": "timeout",
+          "latency_ms": 5001.7
+        },
+        {
+          "n": 4,
+          "sent_s": 16.005,
+          "result": "timeout",
+          "latency_ms": 5000.9
+        },
+        {
+          "n": 5,
+          "sent_s": 21.005,
+          "result": "timeout",
+          "latency_ms": 5001.8
+        },
+        {
+          "n": 6,
+          "sent_s": 26.006,
+          "result": "timeout",
+          "latency_ms": 5001.9
+        },
+        {
+          "n": 7,
+          "sent_s": 31.004,
+          "result": "timeout",
+          "latency_ms": 5002.0
+        },
+        {
+          "n": 8,
+          "sent_s": 36.005,
+          "result": "timeout",
+          "latency_ms": 5001.7
+        },
+        {
+          "n": 9,
+          "sent_s": 41.005,
+          "result": "timeout",
+          "latency_ms": 5001.7
+        },
+        {
+          "n": 10,
+          "sent_s": 46.005,
+          "result": "ok",
+          "latency_ms": 4003.5
+        }
+      ],
+      "other_requests": [
+        {
+          "n": 1,
+          "sent_s": 1.105,
+          "result": "ok",
+          "latency_ms": 48902.1
+        },
+        {
+          "n": 2,
+          "sent_s": 6.105,
+          "result": "ok",
+          "latency_ms": 43902.1
+        },
+        {
+          "n": 3,
+          "sent_s": 11.105,
+          "result": "ok",
+          "latency_ms": 38902.3
+        },
+        {
+          "n": 4,
+          "sent_s": 16.105,
+          "result": "ok",
+          "latency_ms": 33902.8
+        },
+        {
+          "n": 5,
+          "sent_s": 21.1,
+          "result": "ok",
+          "latency_ms": 28907.7
+        },
+        {
+          "n": 6,
+          "sent_s": 26.105,
+          "result": "ok",
+          "latency_ms": 23903.0
+        },
+        {
+          "n": 7,
+          "sent_s": 31.105,
+          "result": "ok",
+          "latency_ms": 18903.2
+        },
+        {
+          "n": 8,
+          "sent_s": 36.105,
+          "result": "ok",
+          "latency_ms": 13903.3
+        },
+        {
+          "n": 9,
+          "sent_s": 41.105,
+          "result": "ok",
+          "latency_ms": 8903.5
+        },
+        {
+          "n": 10,
+          "sent_s": 46.105,
+          "result": "ok",
+          "latency_ms": 3903.6
+        }
+      ],
+      "run": 2,
+      "probes_failed": 9,
+      "restart": {
+        "probe_numbers": [
+          1,
+          2,
+          3
+        ],
+        "second": 16.01,
+        "working": "probe 3 sent at 11.01 s + 5 s timeout"
+      }
+    },
+    {
+      "mode": "blocked",
+      "slow_request": {
+        "n": 1,
+        "sent_s": 0.0,
+        "result": "ok",
+        "latency_ms": 50006.5
+      },
+      "probes": [
+        {
+          "n": 1,
+          "sent_s": 1.005,
+          "result": "timeout",
+          "latency_ms": 5006.1
+        },
+        {
+          "n": 2,
+          "sent_s": 6.011,
+          "result": "timeout",
+          "latency_ms": 5003.0
+        },
+        {
+          "n": 3,
+          "sent_s": 11.006,
+          "result": "timeout",
+          "latency_ms": 5004.0
+        },
+        {
+          "n": 4,
+          "sent_s": 16.01,
+          "result": "timeout",
+          "latency_ms": 5002.0
+        },
+        {
+          "n": 5,
+          "sent_s": 21.004,
+          "result": "timeout",
+          "latency_ms": 5002.9
+        },
+        {
+          "n": 6,
+          "sent_s": 26.008,
+          "result": "timeout",
+          "latency_ms": 5002.7
+        },
+        {
+          "n": 7,
+          "sent_s": 31.009,
+          "result": "timeout",
+          "latency_ms": 5003.0
+        },
+        {
+          "n": 8,
+          "sent_s": 36.011,
+          "result": "timeout",
+          "latency_ms": 5002.0
+        },
+        {
+          "n": 9,
+          "sent_s": 41.001,
+          "result": "timeout",
+          "latency_ms": 5003.0
+        },
+        {
+          "n": 10,
+          "sent_s": 46.01,
+          "result": "ok",
+          "latency_ms": 3999.7
+        }
+      ],
+      "other_requests": [
+        {
+          "n": 1,
+          "sent_s": 1.11,
+          "result": "ok",
+          "latency_ms": 48898.2
+        },
+        {
+          "n": 2,
+          "sent_s": 6.101,
+          "result": "ok",
+          "latency_ms": 43907.4
+        },
+        {
+          "n": 3,
+          "sent_s": 11.109,
+          "result": "ok",
+          "latency_ms": 38900.0
+        },
+        {
+          "n": 4,
+          "sent_s": 16.103,
+          "result": "ok",
+          "latency_ms": 33905.8
+        },
+        {
+          "n": 5,
+          "sent_s": 21.105,
+          "result": "ok",
+          "latency_ms": 28903.9
+        },
+        {
+          "n": 6,
+          "sent_s": 26.102,
+          "result": "ok",
+          "latency_ms": 23907.5
+        },
+        {
+          "n": 7,
+          "sent_s": 31.108,
+          "result": "ok",
+          "latency_ms": 18901.1
+        },
+        {
+          "n": 8,
+          "sent_s": 36.11,
+          "result": "ok",
+          "latency_ms": 13899.4
+        },
+        {
+          "n": 9,
+          "sent_s": 41.11,
+          "result": "ok",
+          "latency_ms": 8899.6
+        },
+        {
+          "n": 10,
+          "sent_s": 46.105,
+          "result": "ok",
+          "latency_ms": 3904.5
+        }
+      ],
+      "run": 3,
+      "probes_failed": 9,
+      "restart": {
+        "probe_numbers": [
+          1,
+          2,
+          3
+        ],
+        "second": 16.01,
+        "working": "probe 3 sent at 11.01 s + 5 s timeout"
+      }
+    },
+    {
+      "mode": "thread",
+      "slow_request": {
+        "n": 1,
+        "sent_s": 0.0,
+        "result": "ok",
+        "latency_ms": 50013.0
+      },
+      "probes": [
+        {
+          "n": 1,
+          "sent_s": 1.011,
+          "result": "ok",
+          "latency_ms": 1.9
+        },
+        {
+          "n": 2,
+          "sent_s": 6.001,
+          "result": "ok",
+          "latency_ms": 1.9
+        },
+        {
+          "n": 3,
+          "sent_s": 11.004,
+          "result": "ok",
+          "latency_ms": 1.0
+        },
+        {
+          "n": 4,
+          "sent_s": 16.005,
+          "result": "ok",
+          "latency_ms": 1.5
+        },
+        {
+          "n": 5,
+          "sent_s": 21.003,
+          "result": "ok",
+          "latency_ms": 1.0
+        },
+        {
+          "n": 6,
+          "sent_s": 26.005,
+          "result": "ok",
+          "latency_ms": 1.9
+        },
+        {
+          "n": 7,
+          "sent_s": 31.001,
+          "result": "ok",
+          "latency_ms": 1.5
+        },
+        {
+          "n": 8,
+          "sent_s": 36.01,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 9,
+          "sent_s": 41.01,
+          "result": "ok",
+          "latency_ms": 1.0
+        },
+        {
+          "n": 10,
+          "sent_s": 46.011,
+          "result": "ok",
+          "latency_ms": 2.8
+        }
+      ],
+      "other_requests": [
+        {
+          "n": 1,
+          "sent_s": 1.107,
+          "result": "ok",
+          "latency_ms": 1.8
+        },
+        {
+          "n": 2,
+          "sent_s": 6.104,
+          "result": "ok",
+          "latency_ms": 2.5
+        },
+        {
+          "n": 3,
+          "sent_s": 11.1,
+          "result": "ok",
+          "latency_ms": 1.5
+        },
+        {
+          "n": 4,
+          "sent_s": 16.11,
+          "result": "ok",
+          "latency_ms": 1.7
+        },
+        {
+          "n": 5,
+          "sent_s": 21.101,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 6,
+          "sent_s": 26.103,
+          "result": "ok",
+          "latency_ms": 1.7
+        },
+        {
+          "n": 7,
+          "sent_s": 31.107,
+          "result": "ok",
+          "latency_ms": 1.2
+        },
+        {
+          "n": 8,
+          "sent_s": 36.105,
+          "result": "ok",
+          "latency_ms": 2.5
+        },
+        {
+          "n": 9,
+          "sent_s": 41.111,
+          "result": "ok",
+          "latency_ms": 1.2
+        },
+        {
+          "n": 10,
+          "sent_s": 46.102,
+          "result": "ok",
+          "latency_ms": 1.5
+        }
+      ],
+      "run": 1,
+      "probes_failed": 0,
+      "restart": null
+    },
+    {
+      "mode": "thread",
+      "slow_request": {
+        "n": 1,
+        "sent_s": 0.0,
+        "result": "ok",
+        "latency_ms": 50018.4
+      },
+      "probes": [
+        {
+          "n": 1,
+          "sent_s": 1.002,
+          "result": "ok",
+          "latency_ms": 2.0
+        },
+        {
+          "n": 2,
+          "sent_s": 6.001,
+          "result": "ok",
+          "latency_ms": 1.5
+        },
+        {
+          "n": 3,
+          "sent_s": 11.01,
+          "result": "ok",
+          "latency_ms": 1.2
+        },
+        {
+          "n": 4,
+          "sent_s": 16.007,
+          "result": "ok",
+          "latency_ms": 1.9
+        },
+        {
+          "n": 5,
+          "sent_s": 21.006,
+          "result": "ok",
+          "latency_ms": 1.7
+        },
+        {
+          "n": 6,
+          "sent_s": 26.006,
+          "result": "ok",
+          "latency_ms": 2.5
+        },
+        {
+          "n": 7,
+          "sent_s": 31.001,
+          "result": "ok",
+          "latency_ms": 1.4
+        },
+        {
+          "n": 8,
+          "sent_s": 36.003,
+          "result": "ok",
+          "latency_ms": 1.6
+        },
+        {
+          "n": 9,
+          "sent_s": 41.009,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 10,
+          "sent_s": 46.001,
+          "result": "ok",
+          "latency_ms": 1.5
+        }
+      ],
+      "other_requests": [
+        {
+          "n": 1,
+          "sent_s": 1.104,
+          "result": "ok",
+          "latency_ms": 1.9
+        },
+        {
+          "n": 2,
+          "sent_s": 6.11,
+          "result": "ok",
+          "latency_ms": 4.9
+        },
+        {
+          "n": 3,
+          "sent_s": 11.109,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 4,
+          "sent_s": 16.11,
+          "result": "ok",
+          "latency_ms": 1.6
+        },
+        {
+          "n": 5,
+          "sent_s": 21.102,
+          "result": "ok",
+          "latency_ms": 1.4
+        },
+        {
+          "n": 6,
+          "sent_s": 26.106,
+          "result": "ok",
+          "latency_ms": 2.3
+        },
+        {
+          "n": 7,
+          "sent_s": 31.11,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 8,
+          "sent_s": 36.101,
+          "result": "ok",
+          "latency_ms": 1.5
+        },
+        {
+          "n": 9,
+          "sent_s": 41.106,
+          "result": "ok",
+          "latency_ms": 1.4
+        },
+        {
+          "n": 10,
+          "sent_s": 46.11,
+          "result": "ok",
+          "latency_ms": 1.3
+        }
+      ],
+      "run": 2,
+      "probes_failed": 0,
+      "restart": null
+    },
+    {
+      "mode": "thread",
+      "slow_request": {
+        "n": 1,
+        "sent_s": 0.0,
+        "result": "ok",
+        "latency_ms": 50014.9
+      },
+      "probes": [
+        {
+          "n": 1,
+          "sent_s": 1.005,
+          "result": "ok",
+          "latency_ms": 1.5
+        },
+        {
+          "n": 2,
+          "sent_s": 6.01,
+          "result": "ok",
+          "latency_ms": 1.4
+        },
+        {
+          "n": 3,
+          "sent_s": 11.001,
+          "result": "ok",
+          "latency_ms": 1.6
+        },
+        {
+          "n": 4,
+          "sent_s": 16.007,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 5,
+          "sent_s": 21.008,
+          "result": "ok",
+          "latency_ms": 2.9
+        },
+        {
+          "n": 6,
+          "sent_s": 26.005,
+          "result": "ok",
+          "latency_ms": 1.6
+        },
+        {
+          "n": 7,
+          "sent_s": 31.01,
+          "result": "ok",
+          "latency_ms": 1.8
+        },
+        {
+          "n": 8,
+          "sent_s": 36.002,
+          "result": "ok",
+          "latency_ms": 1.7
+        },
+        {
+          "n": 9,
+          "sent_s": 41.002,
+          "result": "ok",
+          "latency_ms": 2.0
+        },
+        {
+          "n": 10,
+          "sent_s": 46.002,
+          "result": "ok",
+          "latency_ms": 1.5
+        }
+      ],
+      "other_requests": [
+        {
+          "n": 1,
+          "sent_s": 1.1,
+          "result": "ok",
+          "latency_ms": 1.6
+        },
+        {
+          "n": 2,
+          "sent_s": 6.106,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 3,
+          "sent_s": 11.103,
+          "result": "ok",
+          "latency_ms": 1.5
+        },
+        {
+          "n": 4,
+          "sent_s": 16.105,
+          "result": "ok",
+          "latency_ms": 1.9
+        },
+        {
+          "n": 5,
+          "sent_s": 21.111,
+          "result": "ok",
+          "latency_ms": 6.3
+        },
+        {
+          "n": 6,
+          "sent_s": 26.105,
+          "result": "ok",
+          "latency_ms": 1.6
+        },
+        {
+          "n": 7,
+          "sent_s": 31.102,
+          "result": "ok",
+          "latency_ms": 1.7
+        },
+        {
+          "n": 8,
+          "sent_s": 36.107,
+          "result": "ok",
+          "latency_ms": 2.8
+        },
+        {
+          "n": 9,
+          "sent_s": 41.102,
+          "result": "ok",
+          "latency_ms": 2.3
+        },
+        {
+          "n": 10,
+          "sent_s": 46.106,
+          "result": "ok",
+          "latency_ms": 1.5
+        }
+      ],
+      "run": 3,
+      "probes_failed": 0,
+      "restart": null
+    },
+    {
+      "mode": "thread_one_at_a_time",
+      "slow_request": {
+        "n": 1,
+        "sent_s": 0.0,
+        "result": "ok",
+        "latency_ms": 50011.7
+      },
+      "probes": [
+        {
+          "n": 1,
+          "sent_s": 1.01,
+          "result": "ok",
+          "latency_ms": 1.5
+        },
+        {
+          "n": 2,
+          "sent_s": 6.006,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 3,
+          "sent_s": 11.004,
+          "result": "ok",
+          "latency_ms": 1.4
+        },
+        {
+          "n": 4,
+          "sent_s": 16.003,
+          "result": "ok",
+          "latency_ms": 1.4
+        },
+        {
+          "n": 5,
+          "sent_s": 21.007,
+          "result": "ok",
+          "latency_ms": 1.6
+        },
+        {
+          "n": 6,
+          "sent_s": 26.004,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 7,
+          "sent_s": 31.01,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 8,
+          "sent_s": 36.001,
+          "result": "ok",
+          "latency_ms": 1.4
+        },
+        {
+          "n": 9,
+          "sent_s": 41.003,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 10,
+          "sent_s": 46.009,
+          "result": "ok",
+          "latency_ms": 2.9
+        }
+      ],
+      "other_requests": [
+        {
+          "n": 1,
+          "sent_s": 1.103,
+          "result": "ok",
+          "latency_ms": 1.4
+        },
+        {
+          "n": 2,
+          "sent_s": 6.103,
+          "result": "ok",
+          "latency_ms": 1.2
+        },
+        {
+          "n": 3,
+          "sent_s": 11.101,
+          "result": "ok",
+          "latency_ms": 2.0
+        },
+        {
+          "n": 4,
+          "sent_s": 16.107,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 5,
+          "sent_s": 21.102,
+          "result": "ok",
+          "latency_ms": 1.4
+        },
+        {
+          "n": 6,
+          "sent_s": 26.109,
+          "result": "ok",
+          "latency_ms": 1.6
+        },
+        {
+          "n": 7,
+          "sent_s": 31.101,
+          "result": "ok",
+          "latency_ms": 1.7
+        },
+        {
+          "n": 8,
+          "sent_s": 36.11,
+          "result": "ok",
+          "latency_ms": 2.0
+        },
+        {
+          "n": 9,
+          "sent_s": 41.104,
+          "result": "ok",
+          "latency_ms": 1.8
+        },
+        {
+          "n": 10,
+          "sent_s": 46.106,
+          "result": "ok",
+          "latency_ms": 1.4
+        }
+      ],
+      "run": 1,
+      "probes_failed": 0,
+      "restart": null
+    },
+    {
+      "mode": "thread_one_at_a_time",
+      "slow_request": {
+        "n": 1,
+        "sent_s": 0.0,
+        "result": "ok",
+        "latency_ms": 50004.9
+      },
+      "probes": [
+        {
+          "n": 1,
+          "sent_s": 1.001,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 2,
+          "sent_s": 6.004,
+          "result": "ok",
+          "latency_ms": 1.9
+        },
+        {
+          "n": 3,
+          "sent_s": 11.01,
+          "result": "ok",
+          "latency_ms": 1.7
+        },
+        {
+          "n": 4,
+          "sent_s": 16.001,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 5,
+          "sent_s": 21.011,
+          "result": "ok",
+          "latency_ms": 1.2
+        },
+        {
+          "n": 6,
+          "sent_s": 26.001,
+          "result": "ok",
+          "latency_ms": 1.5
+        },
+        {
+          "n": 7,
+          "sent_s": 31.002,
+          "result": "ok",
+          "latency_ms": 1.0
+        },
+        {
+          "n": 8,
+          "sent_s": 36.002,
+          "result": "ok",
+          "latency_ms": 1.6
+        },
+        {
+          "n": 9,
+          "sent_s": 41.01,
+          "result": "ok",
+          "latency_ms": 1.1
+        },
+        {
+          "n": 10,
+          "sent_s": 46.01,
+          "result": "ok",
+          "latency_ms": 1.2
+        }
+      ],
+      "other_requests": [
+        {
+          "n": 1,
+          "sent_s": 1.107,
+          "result": "ok",
+          "latency_ms": 1.6
+        },
+        {
+          "n": 2,
+          "sent_s": 6.11,
+          "result": "ok",
+          "latency_ms": 5.1
+        },
+        {
+          "n": 3,
+          "sent_s": 11.109,
+          "result": "ok",
+          "latency_ms": 1.6
+        },
+        {
+          "n": 4,
+          "sent_s": 16.107,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 5,
+          "sent_s": 21.101,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 6,
+          "sent_s": 26.102,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 7,
+          "sent_s": 31.104,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 8,
+          "sent_s": 36.104,
+          "result": "ok",
+          "latency_ms": 1.9
+        },
+        {
+          "n": 9,
+          "sent_s": 41.109,
+          "result": "ok",
+          "latency_ms": 2.1
+        },
+        {
+          "n": 10,
+          "sent_s": 46.1,
+          "result": "ok",
+          "latency_ms": 6.9
+        }
+      ],
+      "run": 2,
+      "probes_failed": 0,
+      "restart": null
+    },
+    {
+      "mode": "thread_one_at_a_time",
+      "slow_request": {
+        "n": 1,
+        "sent_s": 0.0,
+        "result": "ok",
+        "latency_ms": 50013.1
+      },
+      "probes": [
+        {
+          "n": 1,
+          "sent_s": 1.004,
+          "result": "ok",
+          "latency_ms": 1.5
+        },
+        {
+          "n": 2,
+          "sent_s": 6.001,
+          "result": "ok",
+          "latency_ms": 1.1
+        },
+        {
+          "n": 3,
+          "sent_s": 11.01,
+          "result": "ok",
+          "latency_ms": 1.4
+        },
+        {
+          "n": 4,
+          "sent_s": 16.01,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 5,
+          "sent_s": 21.002,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 6,
+          "sent_s": 26.001,
+          "result": "ok",
+          "latency_ms": 1.5
+        },
+        {
+          "n": 7,
+          "sent_s": 31.01,
+          "result": "ok",
+          "latency_ms": 1.4
+        },
+        {
+          "n": 8,
+          "sent_s": 36.008,
+          "result": "ok",
+          "latency_ms": 3.8
+        },
+        {
+          "n": 9,
+          "sent_s": 41.001,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 10,
+          "sent_s": 46.01,
+          "result": "ok",
+          "latency_ms": 1.0
+        }
+      ],
+      "other_requests": [
+        {
+          "n": 1,
+          "sent_s": 1.11,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 2,
+          "sent_s": 6.11,
+          "result": "ok",
+          "latency_ms": 1.2
+        },
+        {
+          "n": 3,
+          "sent_s": 11.106,
+          "result": "ok",
+          "latency_ms": 1.4
+        },
+        {
+          "n": 4,
+          "sent_s": 16.111,
+          "result": "ok",
+          "latency_ms": 1.7
+        },
+        {
+          "n": 5,
+          "sent_s": 21.102,
+          "result": "ok",
+          "latency_ms": 1.3
+        },
+        {
+          "n": 6,
+          "sent_s": 26.101,
+          "result": "ok",
+          "latency_ms": 1.1
+        },
+        {
+          "n": 7,
+          "sent_s": 31.104,
+          "result": "ok",
+          "latency_ms": 2.8
+        },
+        {
+          "n": 8,
+          "sent_s": 36.101,
+          "result": "ok",
+          "latency_ms": 1.4
+        },
+        {
+          "n": 9,
+          "sent_s": 41.101,
+          "result": "ok",
+          "latency_ms": 2.2
+        },
+        {
+          "n": 10,
+          "sent_s": 46.105,
+          "result": "ok",
+          "latency_ms": 1.1
+        }
+      ],
+      "run": 3,
+      "probes_failed": 0,
+      "restart": null
+    }
+  ]
+}

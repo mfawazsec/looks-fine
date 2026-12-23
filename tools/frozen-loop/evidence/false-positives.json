@@ -1,0 +1,491 @@
+{
+ "how": "Each verdict is from reading the code, not from running the project. true: the path exists and the blocking call can run on the event loop. false: it cannot, or it runs on another thread, or it is not slow work.",
+ "projects": {
+  "open-webui": {
+   "repo": "open-webui/open-webui",
+   "commit": "8f8ff29b4c6e869049ccc915b2d73ab5ff3f03d4",
+   "findings": 15,
+   "read": 15,
+   "true": 13,
+   "false": 2,
+   "unclear": 0,
+   "items": [
+    {
+     "where": "backend/open_webui/routers/audio/__init__.py:1241",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "_transcribe_mistral -> is_audio_conversion_required -> subprocess.run, the call is at backend/open_webui/routers/audio/__init__.py:158",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "backend/open_webui/routers/audio/__init__.py:1364",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "transcribe -> is_audio_conversion_required -> subprocess.run, the call is at backend/open_webui/routers/audio/__init__.py:158",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "backend/open_webui/events.py:1326",
+     "check": "sync-wrapper",
+     "severity": "medium",
+     "what": "async def dispatch_event_functions calls handler(...) inline, so a plain def passed in runs on the loop",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "backend/open_webui/retrieval/web/brave.py:47",
+     "check": "blocking-via-helper",
+     "severity": "medium",
+     "what": "search_brave -> get_filtered_results -> resolve_hostname -> socket.getaddrinfo, the call is at backend/open_webui/retrieval/web/utils.py:63",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "backend/open_webui/retrieval/web/google_pse.py:57",
+     "check": "blocking-via-helper",
+     "severity": "medium",
+     "what": "search_google_pse -> get_filtered_results -> resolve_hostname -> socket.getaddrinfo, the call is at backend/open_webui/retrieval/web/utils.py:63",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "backend/open_webui/retrieval/web/openserp.py:36",
+     "check": "blocking-via-helper",
+     "severity": "medium",
+     "what": "search_openserp -> get_filtered_results -> resolve_hostname -> socket.getaddrinfo, the call is at backend/open_webui/retrieval/web/utils.py:63",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "backend/open_webui/retrieval/web/searxng.py:81",
+     "check": "blocking-via-helper",
+     "severity": "medium",
+     "what": "search_searxng -> get_filtered_results -> resolve_hostname -> socket.getaddrinfo, the call is at backend/open_webui/retrieval/web/utils.py:63",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "backend/open_webui/retrieval/web/serper.py:32",
+     "check": "blocking-via-helper",
+     "severity": "medium",
+     "what": "search_serper -> get_filtered_results -> resolve_hostname -> socket.getaddrinfo, the call is at backend/open_webui/retrieval/web/utils.py:63",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "backend/open_webui/retrieval/web/serphouse.py:34",
+     "check": "blocking-via-helper",
+     "severity": "medium",
+     "what": "search_serphouse -> get_filtered_results -> resolve_hostname -> socket.getaddrinfo, the call is at backend/open_webui/retrieval/web/utils.py:63",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "backend/open_webui/retrieval/web/serpstack.py:33",
+     "check": "blocking-via-helper",
+     "severity": "medium",
+     "what": "search_serpstack -> get_filtered_results -> resolve_hostname -> socket.getaddrinfo, the call is at backend/open_webui/retrieval/web/utils.py:63",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "backend/open_webui/utils/filter.py:162",
+     "check": "sync-wrapper",
+     "severity": "medium",
+     "what": "async def run_filter_handler calls handler(...) inline, so a plain def passed in runs on the loop",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "backend/open_webui/utils/misc.py:1461",
+     "check": "sync-wrapper",
+     "severity": "medium",
+     "what": "async def stream_wrapper calls content_handler(...) inline, so a plain def passed in runs on the loop",
+     "verdict": "false",
+     "reason": "the callee returns an async stream, it does not block"
+    },
+    {
+     "where": "backend/open_webui/utils/redis.py:219",
+     "check": "sync-wrapper",
+     "severity": "medium",
+     "what": "async def wrapper calls method(...) inline, so a plain def passed in runs on the loop",
+     "verdict": "false",
+     "reason": "the looked-up method is an async redis call that is awaited next"
+    },
+    {
+     "where": "backend/open_webui/utils/tools.py:432",
+     "check": "sync-wrapper",
+     "severity": "medium",
+     "what": "async def new_function calls partial_func(...) inline, so a plain def passed in runs on the loop",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "backend/open_webui/config.py:95",
+     "check": "blocking-call",
+     "severity": "low",
+     "what": "open().read blocks inside async def import_legacy_config_json",
+     "verdict": "true",
+     "reason": ""
+    }
+   ]
+  },
+  "aiohttp": {
+   "repo": "aio-libs/aiohttp",
+   "commit": "b3882325a2cc17f06bf8b84c07db4207c28e7d12",
+   "findings": 2,
+   "read": 2,
+   "true": 2,
+   "false": 0,
+   "unclear": 0,
+   "items": [
+    {
+     "where": "examples/client_ws.py:13",
+     "check": "blocking-call",
+     "severity": "high",
+     "what": "input blocks inside async def start_client",
+     "verdict": "true",
+     "reason": "example script"
+    },
+    {
+     "where": "examples/web_ws.py:21",
+     "check": "blocking-call",
+     "severity": "low",
+     "what": "open().read blocks inside async def wshandler",
+     "verdict": "true",
+     "reason": "example script"
+    }
+   ]
+  },
+  "dispatch": {
+   "repo": "Netflix/dispatch",
+   "commit": "dd2837e82a0bf5565b1b4b4b91ea30b7262d4061",
+   "findings": 0,
+   "read": 0,
+   "true": 0,
+   "false": 0,
+   "unclear": 0,
+   "items": []
+  },
+  "starlette": {
+   "repo": "encode/starlette",
+   "commit": "a82d6354056b4a4e6454d95868677077b7fbb60d",
+   "findings": 0,
+   "read": 0,
+   "true": 0,
+   "false": 0,
+   "unclear": 0,
+   "items": []
+  },
+  "litellm": {
+   "repo": "BerriAI/litellm",
+   "commit": "39589d0533b562a5dd93bec3024d7df1f9af9a57",
+   "findings": 128,
+   "read": 37,
+   "true": 21,
+   "false": 14,
+   "unclear": 2,
+   "items": [
+    {
+     "where": "litellm/proxy/pass_through_endpoints/llm_passthrough_endpoints.py:4997",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "tinyfish_proxy_route -> create_pass_through_route -> get_instance_fn -> _load_instance_from_remote_storage -> download_python_file_from_s3 -> boto3 get_object, the call is at litellm/proxy/common_utils/load_config_utils.py:237",
+     "verdict": "false",
+     "reason": "remote loading needs an s3:// value and a config file path; this path passes a URL and no config file path"
+    },
+    {
+     "where": "litellm/timeout.py:45",
+     "check": "sync-wrapper",
+     "severity": "high",
+     "what": "async def async_func calls func(...) inline, so a plain def passed in runs on the loop",
+     "verdict": "false",
+     "reason": "the wrapper coroutine runs on a private loop in another thread"
+    },
+    {
+     "where": "litellm/proxy/pass_through_endpoints/llm_passthrough_endpoints.py:2892",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "assemblyai_proxy_route -> create_pass_through_route -> get_instance_fn -> _load_instance_from_remote_storage -> download_python_file_from_s3 -> boto3 get_object, the call is at litellm/proxy/common_utils/load_config_utils.py:237",
+     "verdict": "false",
+     "reason": "remote loading needs an s3:// value and a config file path; this path passes a URL and no config file path"
+    },
+    {
+     "where": "litellm/proxy/proxy_server.py:7573",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "load_config -> resolve_complexity_router_plugins -> resolve_routing_plugins -> get_instance_fn -> _load_instance_from_remote_storage -> download_python_file_from_s3 -> boto3 get_object, the call is at litellm/proxy/common_utils/load_config_utils.py:237 (and 1 more blocking call(s) below)",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/proxy/mcp_server/operations.py:516",
+     "check": "sync-wrapper",
+     "severity": "medium",
+     "what": "async def _log_virtual_mcp_tool_failure calls failure_logging_obj.failure_handler(...) inline, so a plain def passed in runs on the loop",
+     "verdict": "unclear",
+     "reason": "sync logging handler; cost depends on the callbacks a user configures"
+    },
+    {
+     "where": "litellm/responses/streaming_iterator.py:1687",
+     "check": "blocking-via-helper",
+     "severity": "medium",
+     "what": "_next_event -> _handle_failure -> run_async_function -> future.result, the call is at litellm/litellm_core_utils/asyncify.py:157",
+     "verdict": "false",
+     "reason": "guarded: with a running loop it spawns a task and returns first"
+    },
+    {
+     "where": "litellm/llms/black_forest_labs/image_edit/handler.py:272",
+     "check": "blocking-via-helper",
+     "severity": "medium",
+     "what": "async_image_edit -> transform_image_edit_request -> _read_image_bytes -> safe_get -> validate_url -> _resolve_host -> socket.getaddrinfo, the call is at litellm/litellm_core_utils/url_utils.py:369 (and 1 more blocking call(s) below)",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/secret_managers/cyberark_secret_manager.py:315",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "async_write_secret -> _get_request_headers -> _authenticate -> http-client.post, the call is at litellm/secret_managers/cyberark_secret_manager.py:98",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/proxy/proxy_server.py:7467",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "load_config -> get_instance_fn -> _load_instance_from_remote_storage -> download_python_file_from_s3 -> boto3 get_object, the call is at litellm/proxy/common_utils/load_config_utils.py:237",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/scripts/lint_config.py:558",
+     "check": "blocking-call",
+     "severity": "low",
+     "what": "open().read_text blocks inside async def read",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/integrations/cloudzero/cloudzero.py:158",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "export_usage_data -> send_batched -> _send_daily_batch -> http-client.post, the call is at litellm/integrations/cloudzero/cz_stream_api.py:188",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/secret_managers/hashicorp_secret_manager.py:565",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "async_rotate_secret -> _get_request_headers -> _auth_via_tls_cert -> http-client.post, the call is at litellm/secret_managers/hashicorp_secret_manager.py:260",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/proxy/mcp_server/upstream.py:509",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "prepare_upstream_client -> __init__ -> _assume_role -> assume -> boto3 assume_role, the call is at litellm/mcp_client/client.py:489",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/proxy/pass_through_endpoints/llm_passthrough_endpoints.py:934",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "fal_ai_proxy_route -> create_pass_through_route -> get_instance_fn -> _load_instance_from_remote_storage -> download_python_file_from_s3 -> boto3 get_object, the call is at litellm/proxy/common_utils/load_config_utils.py:237",
+     "verdict": "false",
+     "reason": "remote loading needs an s3:// value and a config file path; this path passes a URL and no config file path"
+    },
+    {
+     "where": "litellm/proxy/pass_through_endpoints/pass_through_endpoints.py:5613",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "update_pass_through_endpoints -> add_exact_path_route -> create_pass_through_route -> get_instance_fn -> _load_instance_from_remote_storage -> download_python_file_from_s3 -> boto3 get_object, the call is at litellm/proxy/common_utils/load_config_utils.py:237",
+     "verdict": "false",
+     "reason": "remote loading needs an s3:// value and a config file path; this path passes a URL and no config file path"
+    },
+    {
+     "where": "litellm/proxy/management_endpoints/common_daily_activity.py:1071",
+     "check": "sync-wrapper",
+     "severity": "medium",
+     "what": "async def get_daily_activity calls metadata_metrics_func(...) inline, so a plain def passed in runs on the loop",
+     "verdict": "false",
+     "reason": "cheap in-memory function"
+    },
+    {
+     "where": "litellm/proxy/pass_through_endpoints/llm_passthrough_endpoints.py:810",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "gemini_proxy_route -> create_pass_through_route -> get_instance_fn -> _load_instance_from_remote_storage -> download_python_file_from_s3 -> boto3 get_object, the call is at litellm/proxy/common_utils/load_config_utils.py:237",
+     "verdict": "false",
+     "reason": "remote loading needs an s3:// value and a config file path; this path passes a URL and no config file path"
+    },
+    {
+     "where": "litellm/router_utils/embedding_batch_size_check.py:164",
+     "check": "sync-wrapper",
+     "severity": "medium",
+     "what": "async def async_log_rejection_before_provider_call calls logging_obj.failure_handler(...) inline, so a plain def passed in runs on the loop",
+     "verdict": "unclear",
+     "reason": "sync logging handler; cost depends on the callbacks a user configures"
+    },
+    {
+     "where": "litellm/integrations/dynamodb.py:49",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "async_log_event -> log_event -> boto3 put_item, the call is at litellm/integrations/dynamodb.py:102",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/proxy/shutdown/graceful_shutdown_manager.py:177",
+     "check": "sync-wrapper",
+     "severity": "medium",
+     "what": "async def wait_for_drain calls count_fn(...) inline, so a plain def passed in runs on the loop",
+     "verdict": "false",
+     "reason": "cheap counter"
+    },
+    {
+     "where": "litellm/integrations/batch_utils.py:157",
+     "check": "sync-wrapper",
+     "severity": "medium",
+     "what": "async def send_batch_with_413_split calls non_success_handler(...) inline, so a plain def passed in runs on the loop",
+     "verdict": "false",
+     "reason": "cheap in-memory handler"
+    },
+    {
+     "where": "litellm/proxy/proxy_server.py:23056",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "reload_anthropic_beta_headers -> reload_beta_headers_config -> _load_beta_headers_config -> get_beta_headers_config -> fetch_remote_beta_headers_config -> httpx.get, the call is at litellm/anthropic_beta_headers_manager.py:136",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/integrations/batch_utils.py:147",
+     "check": "sync-wrapper",
+     "severity": "medium",
+     "what": "async def send_batch_with_413_split calls non_success_handler(...) inline, so a plain def passed in runs on the loop",
+     "verdict": "false",
+     "reason": "cheap in-memory handler"
+    },
+    {
+     "where": "litellm/proxy/proxy_server.py:1758",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "_connect_to_count_stored_values -> __init__ -> mint_database_token -> generate_iam_auth_token -> init_rds_client -> boto3 assume_role, the call is at litellm/proxy/auth/rds_iam_token.py:115 (and 3 more blocking call(s) below)",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/scripts/benchmark_ocr_callbacks.py:250",
+     "check": "blocking-call",
+     "severity": "medium",
+     "what": "thread.join blocks inside async def main",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/proxy/proxy_server.py:7430",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "load_config -> get_instance_fn -> _load_instance_from_remote_storage -> download_python_file_from_s3 -> boto3 get_object, the call is at litellm/proxy/common_utils/load_config_utils.py:237",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/proxy/pass_through_endpoints/llm_passthrough_endpoints.py:5725",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "watsonx_proxy_route -> create_pass_through_route -> get_instance_fn -> _load_instance_from_remote_storage -> download_python_file_from_s3 -> boto3 get_object, the call is at litellm/proxy/common_utils/load_config_utils.py:237",
+     "verdict": "false",
+     "reason": "remote loading needs an s3:// value and a config file path; this path passes a URL and no config file path"
+    },
+    {
+     "where": "litellm/proxy/proxy_server.py:7059",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "load_config -> get_instance_fn -> _load_instance_from_remote_storage -> download_python_file_from_s3 -> boto3 get_object, the call is at litellm/proxy/common_utils/load_config_utils.py:237",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/proxy/proxy_server.py:7085",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "load_config -> _load_provider_map -> get_instance_fn -> _load_instance_from_remote_storage -> download_python_file_from_s3 -> boto3 get_object, the call is at litellm/proxy/common_utils/load_config_utils.py:237",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/proxy/proxy_server.py:7151",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "load_config -> get_instance_fn -> _load_instance_from_remote_storage -> download_python_file_from_s3 -> boto3 get_object, the call is at litellm/proxy/common_utils/load_config_utils.py:237",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/llms/anthropic/prompt_cache_prediction.py:555",
+     "check": "blocking-via-helper",
+     "severity": "medium",
+     "what": "count_prompt_tokens -> get_auth_header -> get_anthropic_wif_token -> get_token -> _await_leader -> event.wait, the call is at litellm/llms/base_llm/auth/token_exchange.py:813",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/proxy/guardrails/guardrail_endpoints.py:2061",
+     "check": "blocking-call",
+     "severity": "low",
+     "what": "open().read blocks inside async def get_category_yaml",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/proxy/management_endpoints/ui_sso.py:5720",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "debug_sso_callback -> __init__ -> get_instance_fn -> _load_instance_from_remote_storage -> download_python_file_from_s3 -> boto3 get_object, the call is at litellm/proxy/common_utils/load_config_utils.py:237",
+     "verdict": "false",
+     "reason": "remote loading needs an s3:// value and a config file path; this path passes a URL and no config file path"
+    },
+    {
+     "where": "litellm/llms/anthropic/count_tokens/token_counter.py:66",
+     "check": "blocking-via-helper",
+     "severity": "medium",
+     "what": "auth_header_and_api_base -> get_auth_header -> get_anthropic_wif_token -> get_token -> _await_leader -> event.wait, the call is at litellm/llms/base_llm/auth/token_exchange.py:813",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/proxy/proxy_server.py:7045",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "load_config -> initialize_callbacks_on_proxy -> get_instance_fn -> _load_instance_from_remote_storage -> download_python_file_from_s3 -> boto3 get_object, the call is at litellm/proxy/common_utils/load_config_utils.py:237 (and 1 more blocking call(s) below)",
+     "verdict": "true",
+     "reason": ""
+    },
+    {
+     "where": "litellm/proxy/pass_through_endpoints/llm_passthrough_endpoints.py:600",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "llm_passthrough_factory_proxy_route -> create_pass_through_route -> get_instance_fn -> _load_instance_from_remote_storage -> download_python_file_from_s3 -> boto3 get_object, the call is at litellm/proxy/common_utils/load_config_utils.py:237",
+     "verdict": "false",
+     "reason": "remote loading needs an s3:// value and a config file path; this path passes a URL and no config file path"
+    },
+    {
+     "where": "litellm/scripts/benchmark_chat_completions_perf.py:709",
+     "check": "blocking-via-helper",
+     "severity": "high",
+     "what": "async_main -> get_git_revision -> subprocess.run, the call is at litellm/scripts/benchmark_chat_completions_perf.py:204",
+     "verdict": "true",
+     "reason": ""
+    }
+   ],
+   "sample": "random.Random(2026).sample of 40 from the 134 findings before the last tune; that tune removed sample items [2, 7, 33] (all false), leaving these"
+  }
+ }
+}

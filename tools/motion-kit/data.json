@@ -1,0 +1,14 @@
+{
+  "note": "Made-up data, for the template only",
+  "title": ["Coffees poured", "in one week."],
+  "unit": "cups",
+  "bars": [
+    {"label": "Mon", "value": 64},
+    {"label": "Tue", "value": 48},
+    {"label": "Wed", "value": 55},
+    {"label": "Thu", "value": 41},
+    {"label": "Fri", "value": 87},
+    {"label": "Sat", "value": 23},
+    {"label": "Sun", "value": 17}
+  ]
+}
