@@ -16,7 +16,8 @@ import shlex
 import sys
 
 # --- shared shell parser (identical in go_ahead.py, read_only_cloud.py, cost_cap.py) ---
-KEYWORDS = {"if", "then", "elif", "else", "do", "while", "until", "!", "{", "}", "time", "coproc"}
+KEYWORDS = {"if", "then", "elif", "else", "do", "while", "until", "!", "{", "}", "coproc"}
+MAX_COMMAND = 50_000  # longer than this is refused, not parsed
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "ash"}
 # wrapper name: its flags that take the next word as a value
 WRAPPERS = {
@@ -24,7 +25,8 @@ WRAPPERS = {
     "doas": {"-u", "-C"}, "nice": {"-n", "--adjustment"}, "nohup": set(), "setsid": set(),
     "stdbuf": {"-i", "-o", "-e"}, "ionice": {"-c", "-n", "-p"}, "command": set(),
     "exec": {"-a"}, "builtin": set(), "noglob": set(), "nocorrect": set(), "timeout": {"-s", "-k", "--signal", "--kill-after"},
-    "xargs": {"-I", "-n", "-P", "-a", "-d", "-E", "-L", "-s", "--max-args", "--max-procs",
+    "time": {"-f", "-o"},
+    "xargs": {"-I", "-J", "-R", "-S", "-n", "-P", "-a", "-d", "-E", "-L", "-s", "--max-args", "--max-procs",
               "--arg-file", "--delimiter", "--replace"},
     "flock": {"-w", "--timeout", "-E"}, "watch": {"-n", "--interval"},
 }
@@ -37,7 +39,8 @@ def closing_paren(text, i):
     while i < len(text):
         c = text[i]
         # a heredoc body or a comment may hold a lone apostrophe or bracket: step over both
-        if text.startswith("<<", i) and not text.startswith("<<<", i) and text[i - 1] != "<":
+        shift = "((" in text[max(0, i - 80):i] and "))" not in text[max(0, i - 80):i].rsplit("((", 1)[1]
+        if text.startswith("<<", i) and not text.startswith("<<<", i) and text[i - 1] != "<" and not shift:
             found = re.match(r"<<-?[ \t]*\\?(['\"]?)([\w-]+)\1", text[i:])
             if found:
                 heredocs.append(found.group(2))
@@ -51,7 +54,7 @@ def closing_paren(text, i):
                 i = found.end()
             heredocs = []
             continue
-        if c == "#" and text[i - 1] in " \t\n":
+        if c == "#" and text[i - 1] in " \t\n" and text[i - 2:i - 1] != "\\":
             while i < len(text) and text[i] != "\n":
                 i += 1
             continue
@@ -69,6 +72,29 @@ def closing_paren(text, i):
             return i
         i += 1
     raise ValueError("unbalanced parenthesis")
+
+
+def block_end(text, i, opener, closer, subs):
+    """Index of the closer of a "${" or "$[" block whose body starts at i. Unclear means ValueError."""
+    if opener == "{" and text[i:i + 1] in ("", " ", "\t", "\n", "|"):
+        raise ValueError("unclear ${ block")
+    depth = 1
+    while i < len(text):
+        c = text[i]
+        if c == "\\":
+            i += 2
+        elif c == "'":
+            i = text.index("'", i + 1) + 1
+        elif c == "`" or text.startswith(("$(", "<(", ">("), i):
+            i = substitution(text, i, subs)
+        elif c == '"':
+            i = quoted(text, i, subs)[1]
+        else:
+            depth += (c == opener) - (c == closer)
+            if depth == 0:
+                return i
+            i += 1
+    raise ValueError("unterminated block")
 
 
 def substitution(text, i, subs):
@@ -147,14 +173,26 @@ def split_script(text):
     i = 0
     # "data": words inside (( )), name=( ) or [[ ]] are values, so a variable there runs nothing
     data_end, in_test = -1, False
+    arithmetic_end = -1  # "<<" before this index is a shift, not a heredoc
+    cases, pattern = 0, False  # inside "case", and waiting for a pattern such as "*)"
 
-    def flush(piped):
-        nonlocal in_test
+    def flush(piped, closer=""):
+        nonlocal in_test, cases, pattern
         words = shlex.split("".join(buf))
         buf.clear()
         in_test = in_test or [w for w in words if w not in KEYWORDS][:1] == ["[["]
+        real = [w for w in words if w not in KEYWORDS]
+        is_pattern = pattern and closer in (")", "|")
         if words or seg["redirects"]:
-            segments.append(dict(seg, argv=words, data=in_test or i <= data_end))
+            segments.append(dict(seg, argv=words, data=in_test or i <= data_end, pattern=is_pattern))
+        if real[:1] == ["case"] and "in" in real:
+            cases, pattern = cases + 1, closer != ")"
+        elif real[:1] == ["esac"]:
+            cases, pattern = max(cases - 1, 0), False
+        elif is_pattern and closer == ")":
+            pattern = False
+        if closer in (";;", ";&", ";;&") and cases:
+            pattern = True
         in_test = in_test and "]]" not in words
         seg.update(redirects=[], stdin=[], piped=piped)
 
@@ -170,16 +208,24 @@ def split_script(text):
         elif c == "`" or text.startswith(("$(", "<(", ">("), i):
             i = substitution(text, i, subs)
             buf.append("$SUB")
-        elif c == "#" and (not buf or buf[-1][-1:] in " \t"):
+        elif text.startswith(("${", "$["), i):
+            end = block_end(text, i + 2, text[i + 1], "}" if text[i + 1] == "{" else "]", subs)
+            buf.append(shlex.quote(text[i:end + 1]))
+            i = end + 1
+        elif c == "#" and (not buf or buf[-1] in (" ", "\t")):
             while i < len(text) and text[i] != "\n":
                 i += 1
         elif text.startswith("<<<", i):
             word, i = read_word(text, i + 3, subs)
             seg["stdin"].append(word)
-        elif text.startswith("<<", i):
+        elif text.startswith("<<", i) and i > arithmetic_end:
+            if re.search(r"(^|\s)[A-Za-z_]\w*\[[^\]]*$", "".join(buf)):
+                raise ValueError("unclear << inside a subscript")
             strip = text[i + 2:i + 3] == "-"
             raw_start = i + 2 + strip
             word, i = read_word(text, raw_start, subs)
+            if not word:
+                raise ValueError("unclear heredoc")
             literal = any(q in text[raw_start:i] for q in "'\"\\")
             pending.append((word, literal, strip, seg["stdin"]))
         elif c in "<>" or text.startswith("&>", i):
@@ -200,6 +246,8 @@ def split_script(text):
                     if (line.lstrip("\t") if strip else line) == word:
                         break
                     body.append(line)
+                else:
+                    raise ValueError("unterminated heredoc")
                 body = "\n".join(body)
                 target.append(body)
                 if not literal:
@@ -214,14 +262,18 @@ def split_script(text):
                 end = closing_paren(text, i + 1)
                 if text[end - 1] == ")" or not text.startswith("((", i):
                     data_end = max(data_end, end)
-            op = re.match(r"&&|\|\||\|&|;;|[;&|()]", text[i:]).group()
+                    if text.startswith("((", i):
+                        arithmetic_end = max(arithmetic_end, end)
+            op = re.match(r"&&|\|\||\|&|;;&|;;|;&|[;&|()]", text[i:i + 3]).group()
             # "x | (bash)": the shell inside the brackets still reads the pipe
-            flush(op in ("|", "|&") or op == "(" and seg["piped"] and not "".join(buf).strip())
+            flush(op in ("|", "|&") or op == "(" and seg["piped"] and not "".join(buf).strip(), op)
             i += len(op)
         else:
             buf.append(c)
             i += 1
     flush(False)
+    if pending:
+        raise ValueError("unterminated heredoc")
     return segments, subs
 
 
@@ -231,7 +283,13 @@ def skip_flags(args, value_flags):
     while i < len(args) and args[i].startswith("-") and args[i] != "-":
         if args[i] == "--":
             return args[i + 1:]
-        i += 2 if args[i] in value_flags else 1
+        step = 2 if args[i] in value_flags else 1
+        if step == 1 and not args[i].startswith("--"):  # combined: "-nu root", "-rn 1"
+            for pos, letter in enumerate(args[i][1:], 1):
+                if "-" + letter in value_flags:
+                    step = 2 if pos == len(args[i]) - 1 else 1
+                    break
+        i += step
     return args[i:]
 
 
@@ -270,11 +328,14 @@ def unwrap(argv, seg, depth, pod):
         if seg["redirects"]:
             yield dict(seg, argv=[], pod=pod)
         return
-    name = argv[0].rsplit("/", 1)[-1]
+    name = argv[0].rsplit("/", 1)[-1].lower()
     rest = argv[1:]
     if name == "env":
         while rest:
-            if rest[0] in ("-S", "--split-string") and len(rest) > 1:
+            attached = re.match(r"(?:-[a-zA-Z0]*?S|--split-string=)(.+)", rest[0], re.S)
+            if attached:
+                rest = shlex.split(attached.group(1)) + rest[1:]
+            elif rest[0] in ("-S", "--split-string") and len(rest) > 1:
                 rest = shlex.split(rest[1]) + rest[2:]
             elif rest[0] in ("-u", "--unset", "-C", "--chdir"):
                 rest = rest[2:]
@@ -336,7 +397,42 @@ def unwrap(argv, seg, depth, pod):
                 yield from unwrap(inner, seg, depth + 1, pod)
     yield dict(seg, argv=argv, pod=pod)
     if name in ("kubectl", "oc") and "exec" in rest and "--" in rest:
-        yield from unwrap(rest[rest.index("--") + 1:], seg, depth + 1, True)
+        # redirects written outside the exec are local ones
+        yield from unwrap(rest[rest.index("--") + 1:], dict(seg, redirects=[]), depth + 1, True)
+
+# programs whose arguments are text or data to them, so a CLI name there starts nothing
+DATA_PROGRAMS = set(
+    "echo printf grep egrep fgrep rg ag ack cat less more head tail ls which whereis type hash command man "
+    "apropos brew apt apt-get yum dnf apk pip pip3 git gh jq yq sed sort uniq wc cut tr test [ [[ : export "
+    "local declare typeset readonly unset read logger mkdir touch cp mv rm ln chmod diff stat file dirname "
+    "basename realpath readlink ssh code vim vi nano open pgrep history find cd pushd popd true false make".split())
+
+
+def odd_program(word):
+    """True if braces, a glob or "=name" decide which program runs."""
+    if word in ("[", "[[", "{", "}"):
+        return False
+    base = re.sub(r"\$\{[^{}]*\}", "$V", word).rsplit("/", 1)[-1]
+    return re.search(r"[*?{}\[\]]|^=", base) is not None
+
+
+def carried(argv, names):
+    """Commands naming one of "names" that are handed to a program nobody here knows."""
+    program = argv[0].rsplit("/", 1)[-1].lower()
+    runs_args = program == "git" and any(a in ("-c", "foreach", "run", "--exec", "-x", "filter-branch") or
+                                          "alias." in a for a in argv)
+    if (program in names or program in DATA_PROGRAMS) and not runs_args:
+        return
+    mentioned = re.compile(r"(?<![\w-])(%s)(?![\w-])" % "|".join(map(re.escape, names)), re.I)
+    for i, word in enumerate(argv[1:], 1):
+        if re.search(r"\s", word):
+            if mentioned.search(word):  # a script in one argument: su -c, trap, busybox sh -c
+                for seg in commands(re.sub(r"^-{0,2}[\w.-]+=!?", "", word), 1):
+                    if seg["argv"] and seg["argv"][0].rsplit("/", 1)[-1].lower() in names:
+                        yield seg["argv"]
+        elif ("/" not in word or word.startswith(("/", "./"))) and word.rsplit("/", 1)[-1].lower() in names:
+            if i + 1 < len(argv) and not argv[i - 1].startswith("--"):
+                yield argv[i:]
 # --- end shared shell parser ---
 
 DEFAULT_RULES = [{
@@ -370,7 +466,7 @@ def load_rules():
 def missing_flag(argv, rule):
     """Return the flag this command should carry and does not."""
     words = rule["command"]
-    if not argv or argv[0].rsplit("/", 1)[-1] != words[0]:
+    if not argv or argv[0].rsplit("/", 1)[-1].lower() != words[0].lower():
         return None
     rest = argv[1:]
     for word in words[1:]:
@@ -391,22 +487,31 @@ def missing_flag(argv, rule):
 
 
 def judge(command, rules):
+    if len(command) > MAX_COMMAND:
+        return "a command over %d characters is not checked" % MAX_COMMAND
     try:
-        found = list(commands(command))
-    except ValueError:
-        if any(re.search(r"\b%s\b" % re.escape(r["command"][0]), command) for r in rules):
-            return "could not parse a command that may need a limit"
-        return None
-    for seg in found:
+        return reason(command, rules)
+    except (ValueError, RecursionError):
+        return "could not parse the command (unterminated or unclear quote, heredoc or block)"
+
+
+def reason(command, rules):
+    names = {r["command"][0].lower() for r in rules}
+    for seg in commands(command):
         if seg.get("blind") or seg.get("opaque_shell") and seg["piped"]:
             # only when the text names the program, so other scripts are left alone
             for rule in rules:
-                if re.search(r"\b%s\b" % re.escape(rule["command"][0]), command):
+                if re.search(r"\b%s\b" % re.escape(rule["command"][0]), command, re.I):
                     return "a script that cannot be read may run '%s'" % " ".join(rule["command"])
-        for rule in rules:
-            flag = missing_flag(seg["argv"], rule)
-            if flag:
-                return "'%s' needs %s" % (" ".join(rule["command"]), flag)
+        if not seg["argv"]:
+            continue
+        if not seg.get("data") and not seg.get("pattern") and odd_program(seg["argv"][0]):
+            return "braces or a glob decide what runs, so it cannot be checked"
+        for argv in [seg["argv"]] + ([] if seg.get("data") else list(carried(seg["argv"], names))):
+            for rule in rules:
+                flag = missing_flag(argv, rule)
+                if flag:
+                    return "'%s' needs %s" % (" ".join(rule["command"]), flag)
     return None
 
 

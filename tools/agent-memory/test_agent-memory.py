@@ -138,6 +138,31 @@ class Install(Base):
         self.assertEqual(self.install()[0], 2)
         self.assertEqual(self.read(outside), "{}")
 
+    def test_backup_keeps_the_mode_of_the_source(self):
+        self.seed_settings()
+        os.chmod(self.settings, 0o600)
+        self.install()
+        self.assertEqual(os.stat(self.settings + ".bak").st_mode & 0o777, 0o600)
+
+    def test_linked_notes_root_is_refused(self):
+        outside = os.path.join(self.root, "outside")
+        os.makedirs(outside)
+        with open(os.path.join(outside, "p.md"), "w") as handle:
+            handle.write("# PRIVATE TICKET-1\n- [ ] secret\n")
+        os.rmdir(self.notes)
+        os.symlink(outside, self.notes)
+        self.assertEqual(self.install()[0], 2)
+        self.assertEqual(os.listdir(outside), ["p.md"])
+        self.assertEqual(self.start(), "")
+        self.assertEqual(self.prompt("TICKET-1"), "")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(am.check(self.notes + "/"), 2)
+        os.symlink(self.root, os.path.join(self.project, "up"))
+        self.assertTrue(am.linked(self.project, "up/outside"))
+        done = subprocess.run([sys.executable, SOURCE, "session-start"], input="{}", capture_output=True, text=True,
+                              env=dict(os.environ, CLAUDE_PROJECT_DIR=self.project), timeout=30)
+        self.assertEqual((done.returncode, done.stdout), (0, ""))
+
     def test_no_example_note_in_an_existing_vault(self):
         self.write("mine.md", "# mine\n")
         self.install()
@@ -345,15 +370,15 @@ class CheckAndDemo(Base):
         self.assertEqual(self.run_main("check", "--dir", self.project)[0], 2)
 
     def test_demo_runs_and_leaves_nothing(self):
-        before = set(os.listdir(tempfile.gettempdir()))
-        done = subprocess.run([sys.executable, SOURCE, "--demo"], capture_output=True, text=True, timeout=60)
+        own = os.path.join(self.root, "tmp")  # private, so a second test run cannot show up here
+        os.makedirs(own)
+        done = subprocess.run([sys.executable, SOURCE, "--demo"], capture_output=True, text=True, timeout=60,
+                              env=dict(os.environ, TMPDIR=own))
         self.assertEqual(done.returncode, 0, done.stderr)
         for text in ("DEMO DATA", "Newest first", "Notes that mention TICKET-1234", "(silent)",
                      "anything worth keeping", "broken-link"):
             self.assertIn(text, done.stdout)
-        left = [n for n in set(os.listdir(tempfile.gettempdir())) - before
-                if os.path.exists(os.path.join(tempfile.gettempdir(), n, "notes", "release-steps.md"))]
-        self.assertEqual(left, [])
+        self.assertEqual(os.listdir(own), [])
 
 
 if __name__ == "__main__":

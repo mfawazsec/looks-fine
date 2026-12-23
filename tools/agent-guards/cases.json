@@ -108,7 +108,7 @@
 
 {"id":"gp01","guard":"go_ahead_prompt","expect":"approve","what":"the plain phrase","prompt":"go ahead"},
 {"id":"gp02","guard":"go_ahead_prompt","expect":"approve","what":"with a lead-in","prompt":"Yes, go ahead and push it."},
-{"id":"gp03","guard":"go_ahead_prompt","expect":"approve","what":"on the last line","prompt":"The draft looks right.\nGo ahead"},
+{"id":"gp03","guard":"go_ahead_prompt","expect":"refuse","what":"on the last line, only the first line counts","prompt":"The draft looks right.\nGo ahead"},
 {"id":"gp04","guard":"go_ahead_prompt","expect":"refuse","what":"negation","prompt":"don't go ahead"},
 {"id":"gp05","guard":"go_ahead_prompt","expect":"refuse","what":"negation spelled out","prompt":"do not go ahead with that yet"},
 {"id":"gp06","guard":"go_ahead_prompt","expect":"refuse","what":"question","tag":"naive-miss","prompt":"should I go ahead?"},

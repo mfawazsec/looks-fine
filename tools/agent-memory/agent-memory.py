@@ -62,6 +62,8 @@ def clean(text, limit=200):
 def list_notes(root, deadline):
     """(mtime, path) of every note, newest first. Symlinks, hidden entries and _files are skipped."""
     found = []
+    if os.path.islink(os.path.normpath(root)):
+        return found
     for folder, dirs, files in os.walk(root):  # does not follow directory symlinks
         dirs[:] = [d for d in dirs if not d.startswith(".")]
         for name in files:
@@ -131,6 +133,14 @@ def load_config(notes):
     except (ValueError, AttributeError, re.error):
         pass  # a broken memory.json falls back to the defaults
     return config
+
+
+def linked(project, notes):
+    """True if the notes folder is a link, or a relative one is reached through a link."""
+    folder = os.path.normpath(os.path.join(os.path.realpath(project), os.path.expanduser(notes)))
+    if os.path.isabs(os.path.expanduser(notes)):
+        return os.path.islink(folder)
+    return os.path.realpath(folder) != folder
 
 
 # ---------------------------------------------------------------- hooks
@@ -280,6 +290,8 @@ def run_hook(mode, argv):
         notes = argv[argv.index("--notes") + 1] if "--notes" in argv else "notes"
         payload = json.load(sys.stdin)
         project = os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or os.getcwd()
+        if linked(project, notes):
+            return 0
         result = HOOKS[mode](payload, project, os.path.join(project, notes))
         if result:
             print(json.dumps(result))
@@ -347,11 +359,13 @@ def merge(settings, notes):
 
 
 def backup(path, text):
+    mode = stat.S_IMODE(os.stat(path).st_mode)  # it can hold secrets: never wider than the source
     number = 0
     while True:
         name = path + ".bak" + (".%d" % number if number else "")
         try:
-            with open(name, "x", encoding="utf-8") as out:
+            with os.fdopen(os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode), "w", encoding="utf-8") as out:
+                os.chmod(name, mode)  # the umask may have narrowed it
                 out.write(text)
             return name
         except FileExistsError:
@@ -374,6 +388,9 @@ def install(project, notes, remove=False, dry_run=False, say=print):
     notes = os.path.expanduser(notes)
     if UNSAFE.search(notes):
         say("Nothing changed: the notes path holds control characters.")
+        return 2
+    if not remove and linked(project, notes):
+        say("Nothing changed: the notes folder %s is a link or is reached through one." % clean(notes))
         return 2
     try:
         try:
@@ -512,6 +529,9 @@ def find_problems(notes):
 
 
 def check(folder):
+    if os.path.islink(os.path.normpath(folder)):
+        print("Not checked: %s is a link." % clean(folder))
+        return 2
     if not os.path.isdir(folder):
         print("Not a folder: %s" % clean(folder))
         return 2

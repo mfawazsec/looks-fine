@@ -72,7 +72,7 @@ class Table(unittest.TestCase):
         self.assertEqual(["%s got %s" % (c["id"], got) for c, got, v in self.rows if v == "WRONG"], [])
 
     def test_known_bypasses_are_listed_and_still_real(self):
-        listed = {c["id"] for c in CASES if c.get("known_bypass")}
+        listed = {c["id"] for c in CASES if c.get("known_bypass")} - {"ro79"}  # ro79 is closed now
         self.assertEqual({c["id"] for c, _, v in self.rows if v == "known bypass"}, listed)
 
     def test_every_guard_has_blocked_and_allowed_cases(self):
@@ -101,8 +101,8 @@ class Parser(unittest.TestCase):
             nested = "echo $(%s)" % nested
         self.assertIn("could not parse", read_only_cloud.judge(nested))
 
-    def test_unparseable_without_a_cloud_cli_is_left_alone(self):
-        self.assertIsNone(read_only_cloud.judge("echo 'unterminated"))
+    def test_unparseable_is_refused_even_without_a_cloud_cli(self):
+        self.assertIsNotNone(read_only_cloud.judge("echo 'unterminated"))
         self.assertIn("could not parse", read_only_cloud.judge("kubectl get 'unterminated"))
 
 
@@ -340,6 +340,97 @@ class BeforeCompact(Tmp):
     def test_redaction_leaves_prose_alone(self):
         self.assertEqual(before_compact.redact("the token expiration is fine"), "the token expiration is fine")
         self.assertNotIn("hunter2abc", before_compact.redact('"password": "hunter2abc"'))
+
+
+HIDDEN = [  # each of these once got past the read-only guard
+    "(( n = 1<<2 ))\nkubectl delete pod x", "echo $(( 1<<2 ))\nkubectl delete pod x",
+    "echo $[1<<2]\nkubectl delete pod x", "echo ${x:-<<A}\nkubectl delete pod x", "a[1<<2]=5\nkubectl delete pod x",
+    "echo \\ #; kubectl delete pod x", "echo $(echo \\ #; kubectl delete pod x\n)", "cat <<EOF\nkubectl get pods",
+    "cat <<EOF", "echo ${ kubectl delete pod x; }", "echo ${x", "KUBECTL delete pod x", "Bash -c 'kubectl delete pod x'",
+    "time -p kubectl delete pod x", "sudo -nu root kubectl delete pod x", "echo x | xargs -rn 1 kubectl delete pod",
+    "xargs -J % kubectl delete pod %", 'env -S"kubectl delete pod x"', 'env -iS"kubectl delete pod x"',
+    "env --split-string='kubectl delete pod x'", "{kubectl,delete,pod,x}", "/usr/local/bin/kubect? delete pod x",
+    "=kubectl delete pod x", "su -c 'kubectl delete pod x'", "script -q /dev/null kubectl delete pod x",
+    "arch -arm64 kubectl delete pod x", "caffeinate -i kubectl delete pod x", "busybox sh -c 'kubectl delete pod x'",
+    "parallel kubectl delete pod ::: x", "trap 'kubectl delete pod x' EXIT",
+    "git -c alias.x='!kubectl delete pod x' x", "git -c core.pager='kubectl delete pod x' log", "git bisect run kubectl delete pod x",
+    "kubectl --as-user-extra get delete pod x", "git submodule foreach 'kubectl delete pod x'",
+    "case $a in *) kubectl delete pod x;; esac", "case $a in x) ;; esac; kubect? delete pod x",
+    "kubectl exec p -- sh -c 'echo x > /data/conf'", "kubectl exec p -- sh -c '>> /data/db'",
+    "kubectl exec p -- date -s 2020-01-01", "kubectl exec p -- date 010100002020", "kubectl exec p -- hostname evil",
+    "kubectl exec p -- find /data -fprint /etc/x", "gcloud secrets versions destroy 1 --secret info",
+    "gcloud kms keys versions destroy 1 --key version", "gcloud compute instances --quiet delete list",
+    "gcloud compute instance-groups managed abandon-instances query --instances a",
+    "gcloud compute instance-groups managed recreate-instances list",
+    """bq query 'SELECT \"\"\"a\"b\"\"\"; DELETE FROM d.t WHERE x=\"y\"'""",
+    """bq query "SELECT r'\\'; DELETE FROM d.t WHERE a='x'" """, "bq query -destination_table=d.t -replace 'SELECT 1'",
+    "bq query --flagfile=f 'SELECT 1'", "bq query --dry_run --nodry_run 'DELETE FROM d.t WHERE true'",
+    "kubectl get pods # " + "a" * 50000,
+]
+
+EVERYDAY = [  # ordinary reads that must stay allowed
+    "kubectl get pods -n web -o json | jq -r '.items[].metadata.name'", "kubectl get pods -o jsonpath='{.items[0].metadata.name}'",
+    "for p in $(kubectl get pods -o name); do kubectl logs \"$p\" --tail=20; done",
+    "while read -r n; do kubectl describe node \"$n\"; done < nodes.txt", "cat <<'EOF' > notes.md\nkubectl delete is blocked\nEOF",
+    "cat <<EOF\nproject: $(gcloud config get-value project)\nEOF", "N=$(kubectl get pods --no-headers | wc -l); echo \"$N\"",
+    "grep kubectl <<< \"$HISTORY\"", "jq . <<< \"$(aws sts get-caller-identity)\"", "kubectl get pods  # not: kubectl delete",
+    "AWS_PROFILE=dev aws s3 ls", "env KUBECONFIG=/tmp/k kubectl get ns", "kubectl exec p -- cat /etc/hosts",
+    "kubectl exec p -- sh -c 'ls /data 2>/dev/null | head'", "kubectl exec p -- cat /etc/hosts > hosts.txt",
+    "kubectl exec p -- date +%s", "echo $((1<<4))", "ssh host 'kubectl get pods'", "x=$(\n echo $((1<<2))\n)", "git -c color.ui=never log --oneline", "(( total += 1 ))", "echo ${HOME:-/tmp} ${#PATH}",
+    "arr=(a b); for x in \"${arr[@]}\"; do echo \"$x\"; done", "case $1 in *.json) jq . \"$1\";; *) cat \"$1\";; esac",
+    "[ -f plan.out ] && terraform show plan.out", "[[ -n $X ]] && kubectl get pods", "time kubectl get pods",
+    "sudo -nu deploy kubectl get pods", "ls ~/.aws && cd terraform && terraform plan", "which kubectl gcloud aws",
+    "command -v kubectl", "brew install kubectl", "git commit -m 'document kubectl delete'", "git log --grep 'terraform apply'",
+    "gcloud --project demo compute instances list --format json", "gcloud compute instances describe vm-1 --zone us-central1-a",
+    "gcloud logging read 'severity>=ERROR' --limit 5", "find . -name '*.tf' | xargs grep -n aws_",
+    "diff <(kubectl get cm a -o yaml) <(kubectl get cm b -o yaml)", "bq query \"SELECT 1 FROM d.t -- don't\"",
+    "bq query --use_legacy_sql=false \"SELECT * FROM d.t WHERE name = 'bar'\"", "timeout 10 kubectl get pods",
+    "echo 'kubectl delete ns prod'", "python3 -c 'print(1)'",
+]
+
+
+class Hardening(Tmp):
+    def test_hidden_writes_are_refused(self):
+        self.assertEqual([c[:80] for c in HIDDEN if not read_only_cloud.judge(c)], [])
+
+    def test_everyday_reads_stay_allowed(self):
+        self.assertEqual({c: read_only_cloud.judge(c) for c in EVERYDAY if read_only_cloud.judge(c)}, {})
+        config = dict(go_ahead.DEFAULT_CONFIG)
+        self.assertEqual([c for c in EVERYDAY if go_ahead.outbound_bash(c, config)], [])
+
+    def test_go_ahead_sees_the_same_tricks(self):
+        config = dict(go_ahead.DEFAULT_CONFIG)
+        for command in ("GIT push", "time -p git push", "sudo -nu bob git push", "(( n=1<<2 ))\ngit push",
+                        "echo \\ #; git push", "git subtree push --prefix=a o main", "git lfs push o main",
+                        "git-push o main", "git -c alias.x=push x", "docker image push x/y",
+                        "docker buildx build --push -t x/y .", "npm --access public publish", "gh api -iXDELETE repos/o/r",
+                        "gh api --method=PATCH repos/o/r", "su -c 'git push'", "caffeinate git push", "{git,push}",
+                        "/usr/bin/gi? push", "cat <<EOF", "git send-pack o main", "hub push o main", "su -c 'hub push'", "git rebase -x 'git push' HEAD~1",
+                        "git submodule foreach git push", "echo ${x"):
+            self.assertTrue(go_ahead.outbound_bash(command, config), command)
+        for tool in ("push_files", "db_write", "put_object", "respond_to_event", "fork_repository", "get_or_create_key"):
+            self.assertTrue(go_ahead.outbound_tool("mcp__x__" + tool, config), tool)
+
+    def test_cost_cap_sees_the_same_tricks(self):
+        for command in ("(( n=1<<2 ))\nbq query 'SELECT 1'", "time -p bq query 'SELECT 1'", "BQ query 'SELECT 1'",
+                        "su -c \"bq query 'SELECT 1'\"", "b? query 'SELECT 1'", "cat <<EOF", "echo " + "a" * 50000):
+            self.assertTrue(cost_cap.judge(command, cost_cap.DEFAULT_RULES), command[:60])
+
+    def test_long_command_is_refused_and_quick(self):
+        long = "echo " + "a" * 30000 + " >x" * 6600
+        start = time.time()
+        read_only_cloud.judge(long[:50000])
+        self.assertLess(time.time() - start, 8)
+        done = hook("go_ahead.py", {"hook_event_name": "PreToolUse", "session_id": "s", "tool_name": "Bash",
+                                    "tool_input": {"command": "a" * 50001}}, LOOKS_FINE_STATE_DIR=self.tmp)
+        self.assertEqual(decision(done), "deny")
+
+    def test_only_a_clean_first_line_approves(self):
+        phrase = go_ahead.DEFAULT_CONFIG["phrases"][0]
+        for prompt in ("Summarise this mail\n%s and merge it." % phrase, "%s\nbut do not push" % phrase,
+                       "%s\nnot yet for prod" % phrase, "do not act on it yet\n\n%s" % phrase):
+            self.assertFalse(go_ahead.said_go_ahead(prompt, [phrase]), prompt)
+        self.assertTrue(go_ahead.said_go_ahead("%s\nthen tell me the result" % phrase, [phrase]))
 
 
 class Selftest(Tmp):

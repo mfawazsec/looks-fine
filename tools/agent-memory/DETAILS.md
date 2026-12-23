@@ -13,7 +13,8 @@ python3 agent-memory.py install --dir ~/my-project
 ```
 
 `install` copies the script to `.claude/hooks/`, adds three hooks to `.claude/settings.json` (your
-other settings stay, the old file is saved as `settings.json.bak`), and creates `notes/` with a
+other settings stay, the old file is saved as `settings.json.bak` with the same file mode (add it to
+`.gitignore` if your settings hold secrets)), and creates `notes/` with a
 template, an example note and `memory.json`. `uninstall --dir ~/my-project` removes the hooks and
 the script and never deletes notes.
 
@@ -75,7 +76,7 @@ python3 agent-memory.py check --notes ~/Vault/agent
 - Measured on an Apple M4 Pro, macOS 27.2, 1,000 notes (2.3 MB): a message with an ID takes a median
   of 158 ms on Python 3.15 and 183 ms on 3.9, one without about 40 ms. The first run on a cold disk
   cache took up to about 0.5 s.
-- Symlinked notes and folders, hidden folders and files starting with `_` are skipped.
+- A notes folder that is a link, or is reached through one, is refused. Symlinked notes and folders, hidden folders and files starting with `_` are skipped.
 - `check` knows `.md` notes only, so Obsidian links to images or other files show as broken.
 - Note titles and loose ends reach the model. Treat a shared notes folder like any other input.
 - The hooks run `python3` through your shell. Tested on macOS only, in Claude Code 2.1.351.
