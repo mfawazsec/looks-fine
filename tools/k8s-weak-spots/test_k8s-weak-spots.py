@@ -255,7 +255,7 @@ class NetworkPolicy(Case):
     def test_no_enforcer(self):
         f = self.netpol(daemonsets=[daemonset("kube-proxy")])
         self.assertIn("no known enforcer", f[0]["what"])
-        self.assertIn("kubectl create namespace", f[0]["fix"])
+        self.assertIn('kubectl --context="$CTX" create namespace np-test', f[0]["fix"])
 
     def test_enforcers_not_flagged(self):
         for name in tool.ENFORCERS:
@@ -459,6 +459,75 @@ class CommandLine(Case):
         long_lines = [ln for ln in out.splitlines()
                       if len(ln) > 80 and "$ " not in ln and "sha256:" not in ln]
         self.assertEqual(long_lines, [])
+
+
+class Hardening(Case):
+    def live(self, data, context="prod a", argv=()):
+        def runner(cmd, timeout=0):
+            if "top" in cmd:
+                return 0, TOP_HEAD, ""
+            return 0, json.dumps({"kind": "List", "items": data[cmd[3]]}), ""
+        return tool.audit(tool.parse_args(["--context", context] + list(argv)), runner=runner,
+                          which=lambda n: None)
+
+    def test_printed_kubectl_commands_carry_the_context(self):
+        data = dict(base(), poddisruptionbudgets=[], daemonsets=[daemonset("kube-proxy")])
+        with contextlib.redirect_stderr(io.StringIO()):
+            result = self.live(data)[0]
+        fix = {f["check"]: f["fix"] for f in result["findings"]}["no-pdb"]
+        self.assertIn("\n  $ kubectl --context='prod a' create poddisruptionbudget web -n shop", fix)
+        data["poddisruptionbudgets"] = [pdb({"maxUnavailable": 0})]
+        with contextlib.redirect_stderr(io.StringIO()):
+            result = self.live(data)[0]
+        fix = {f["check"]: f["fix"] for f in result["findings"]}["pdb-blocks"]
+        self.assertIn("\n  $ kubectl --context='prod a' get pdb web -n shop -o yaml", fix)
+
+    def test_cluster_text_cannot_start_a_fix_line(self):
+        d = deploy(1, box(readinessProbe=None, name="c" + " " * 6 + "A" * 70 + " Fix: run-this"))
+        text = tool.render(self.audit(deployments=[d], pods=[]), "scope", False)
+        self.assertNotIn("   " * 2 + "A", text)
+        self.assertEqual([ln for ln in text.splitlines() if ln.startswith("  Fix: run-this")], [])
+        self.assertEqual(tool.clean("a \u00a0\u3000  b"), "a b")
+
+    def test_mistyped_namespace_is_not_clean(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            result, _, ran, failed = self.live(base(), argv=["-n", "shpo"])
+        self.assertEqual((ran, failed), (False, True))
+        self.assertIn("namespace shpo: not found", self.skipped(result))
+
+    def test_exit_3_only_with_fail_on_and_a_failed_read(self):
+        self.write("poddisruptionbudgets.json", [])
+        for res, items in base().items():
+            if res != "poddisruptionbudgets":
+                self.write(res + ".json", items)
+        self.write("top.txt", TOP_HEAD)
+
+        def code(*argv):
+            with contextlib.redirect_stdout(io.StringIO()):
+                return tool.main(["--from-dir", self.dir] + list(argv))
+        self.assertEqual(code("--fail-on", "medium"), 0)  # only known limits are not checked
+        os.remove(os.path.join(self.dir, "nodes.json"))
+        self.assertEqual(code(), 0)
+        self.assertEqual(code("--fail-on", "medium"), 3)
+        self.assertEqual(code("--fail-on", "low"), 1)
+
+    def test_local_registries_are_not_contacted(self):
+        def never(cmd, timeout=0):
+            raise AssertionError("contacted %r" % cmd)
+        for host in ("localhost:5000", "a.localhost", "127.0.0.1", "127.1", "10.0.0.5:8080", "192.168.1.9",
+                     "172.16.0.1", "169.254.169.254", "0.0.0.0", "metadata.google.internal", "fe80::1"):
+            state, _, why = tool.resolve(host + "/x/y:1", never, lambda n: n)
+            self.assertEqual((state, "not contacted" in why), ("unknown", True), host)
+        for host in ("8.8.8.8", "registry.example.com", "europe-docker.pkg.dev"):
+            self.assertFalse(tool.is_local(host), host)
+
+    def test_help_says_what_check_images_contacts(self):
+        out = io.StringIO()
+        with self.assertRaises(SystemExit), contextlib.redirect_stdout(out):
+            tool.parse_args(["--help"])
+        text = " ".join(out.getvalue().split())
+        self.assertIn("contacts registries named by the cluster", text)
+        self.assertIn("3 if none but something could not be checked", text)
 
 
 class Input(Case):

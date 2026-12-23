@@ -355,6 +355,20 @@ class Output(Base):
         self.assertFalse([l for l in cli("--demo").stdout.splitlines() if len(l) > 80])
 
 
+class Masking(Base):
+    def test_literals_and_passwords_are_masked_in_sql_text(self):
+        write(self.dir, "a.sql", "SET app.api_key = 'CANARY1';\nSET app.k = E'a\\'CANARY2';\n"
+              "SET app.t = \"CANARY3\";\nSET app.d = $$CANARY4$$;\n")
+        write(self.dir, "b.py", "cur.execute(\"SELECT dblink('password=CANARY5'), pg_advisory_lock(1)\")\n"
+              "cur.execute('SET app.dsn = password=CANARY6')\n"
+              "cur.execute(\"SET app.long = '%s'\" % 1)\ncur.execute(\"SET app.x = '" + "C" * 200 + "'\")\n")
+        for args in (("scan", self.dir), ("scan", self.dir, "--json")):
+            out = cli(*args).stdout
+            self.assertNotIn("CANARY", out)
+            self.assertNotIn("CCCC", out)
+            self.assertIn("***", out)
+
+
 class Safety(Base):
     def test_gate_refuses_anything_but_the_lab(self):
         root = os.path.realpath(self.dir)

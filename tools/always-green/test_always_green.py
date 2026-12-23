@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.9"
-# dependencies = ["pyyaml"]
+# dependencies = ["pyyaml>=6.0.3,<7"]
 # ///
 """Tests for always-green. No network and no gh login: GitHub responses are fakes."""
 import contextlib
@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -384,6 +385,50 @@ class Github(unittest.TestCase):
                      ok[:4] + ["repos/o/r/branches/../../../x"], ok[:4] + ["repos/o/r -f a=b"]):
             with self.assertRaises(ag.Refused, msg=args):
                 ag.run_gh(args, runner)
+
+
+class Hostile(unittest.TestCase):
+    """Crafted workflow files must neither hang nor crash the scan."""
+
+    def timed(self, text):
+        start = time.perf_counter()
+        with checkout({".github/workflows/ci.yml": text}) as root:
+            code, out = run_main([root, "--json"])
+        self.assertLess(time.perf_counter() - start, 5)
+        return code, json.loads(out)
+
+    def test_patterns_are_linear(self):
+        flags, words = " --a" * 40, "_a" * 40
+        start = time.perf_counter()
+        for command in ("npm" + flags + " x", "coverage run" + flags + " x", "make test" + words + ".",
+                        "tests" + words + ".", "npx" + flags + " x", "uv run" + flags + " x"):
+            ag.classify(ag.command_text(command.split()))
+        self.assertLess(time.perf_counter() - start, 2)
+        for command in ("npm run --silent test", "make test_unit", "bash run_tests_all.sh", "coverage run --branch -m pytest"):
+            self.assertIsNotNone(ag.classify(ag.command_text(command.split())), command)
+
+    def test_alias_bomb_and_self_reference_are_not_checked(self):
+        levels = ['x0: &a0 ["x","x","x","x","x","x","x","x","x"]']
+        levels += ["x%d: &a%d [%s]" % (i, i, ",".join(["*a%d" % (i - 1)] * 9)) for i in range(1, 12)]
+        merge = ["m0: &m0 {k: v}"] + ["m%d: &m%d {<<: [%s]}" % (i, i, ",".join(["*m%d" % (i - 1)] * 9))
+                                      for i in range(1, 12)]
+        for text in ("\n".join(levels) + "\n" + workflow(job()), "\n".join(merge) + "\n" + workflow(job()),
+                     workflow(job(extra="    env: &e {A: *e}\n"))):
+            code, data = self.timed(text)
+            self.assertEqual(2, code)
+            self.assertIn("alias", data["not_checked"][0]["reason"])
+
+    def test_small_aliases_still_work(self):
+        code, data = self.timed("x: &e {A: b}\n" + workflow(job("pytest || true", extra="    env: *e\n")))
+        self.assertEqual((0, 1), (code, len(data["findings"])))
+
+    def test_long_run_script_is_cut_and_reported(self):
+        text = workflow(job("pytest || true")).replace("pytest || true", "|\n          pytest || true\n"
+                                                       + "          pytest\n" * 20000)
+        code, data = self.timed(text)
+        self.assertEqual(0, code)
+        self.assertIn("longer than", data["not_checked"][0]["reason"])
+        self.assertTrue(data["findings"])
 
 
 class Program(unittest.TestCase):

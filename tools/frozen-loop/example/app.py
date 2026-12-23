@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["fastapi", "uvicorn"]
+# dependencies = ["fastapi>=0.168.4,<0.169", "uvicorn>=0.58.0,<0.59"]
 # ///
 """One slow, not thread safe job behind an `async def` endpoint, called three ways.
 

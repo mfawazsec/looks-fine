@@ -8,11 +8,14 @@ import importlib.util
 import io
 import json
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "still-here.py")
@@ -374,6 +377,149 @@ class Behaviour(unittest.TestCase):
     def test_hostile_names_are_shell_quoted(self):
         name = "x; rm -rf ~"
         self.assertEqual(sh.cmd("gcloud", name), "gcloud 'x; rm -rf ~'")
+
+
+HOSTILE = ["a'b", "a;b", "a\nb", "a$(x)", "a`x`", "-a", "--all=1", "a' ; x $(x) `x`"]
+
+
+def everything(name):
+    """An answer to every read, with the hostile name wherever a cloud value can sit."""
+    def runner(argv, timeout):
+        line = " ".join(argv)
+        data = {}
+        if "list-access-keys" in line:
+            data = {"AccessKeyMetadata": [{"AccessKeyId": name, "Status": "Active"}]}
+        elif "list-ssh-public-keys" in line:
+            data = {"SSHPublicKeys": [{"SSHPublicKeyId": name, "Status": "Active"}]}
+        elif "list-service-specific" in line:
+            data = {"ServiceSpecificCredentials": [{"ServiceSpecificCredentialId": name, "Status": "Active"}]}
+        elif "list-roles" in line:
+            data = {"Roles": [{"RoleName": name, "AssumeRolePolicyDocument": {"Statement": [
+                {"Effect": "Allow", "Principal": {"AWS": "arn:aws:iam::1:user/" + name}}]}}]}
+        elif "list-instances" in line:
+            data = {"Instances": [{"InstanceArn": name, "IdentityStoreId": name}]}
+        elif "get-user-id" in line:
+            data = {"UserId": name}
+        elif "list-group-memberships" in line:
+            data = {"GroupMemberships": [{"GroupId": name, "MembershipId": name}]}
+        elif "list-account-assignments" in line:
+            data = {"AccountAssignments": [{"AccountId": name, "PermissionSetArn": name,
+                                            "PrincipalType": "USER", "PrincipalId": name}]}
+        elif "users?$filter" in line.replace("%24", "$"):
+            data = value({"id": OID, "userPrincipalName": EMAIL, "accountEnabled": True})
+        elif "transitiveMemberOf" in line:
+            data = value({"@odata.type": "#microsoft.graph.directoryRole", "id": name},
+                         {"@odata.type": "#microsoft.graph.group", "id": name})
+        elif "ownedObjects" in line:
+            data = value(*[{"@odata.type": "#microsoft.graph." + kind, "id": name}
+                           for kind in ("application", "servicePrincipal", "group")])
+        elif "/invitations" in line:
+            data = [{"id": name, "email": EMAIL}]
+        elif "credential-authorizations" in line:
+            data = [{"login": name, "credential_id": name}]
+        elif "/teams?" in line:
+            data = [{"slug": "docs"}]
+        elif "/repos?" in line:
+            data = [{"name": "infra"}]
+        elif "infra/keys" in line:
+            data = [{"id": name, "added_by": name}]
+        elif "collaborators" in line:
+            data = [{"login": name}]
+        return 0, json.dumps(data), ""
+    return runner
+
+
+class Hardening(unittest.TestCase):
+    def removals(self, name):
+        rep = sh.Report(everything(name))
+        opts = sh.parse_args([EMAIL])
+        opts.github_user = [name]
+        # the read gate refuses some of these names, switch it off so every removal gets built
+        with mock.patch.object(sh, "check_allowed"):
+            sh.check_aws_user(rep, opts, name, True)
+            sh.check_aws_trust(rep, opts, "1", [name])
+            sh.check_aws_sso(rep, opts)
+            sh.check_azure(rep, opts)
+            sh.check_github_org(rep, opts, name)
+        for n, deleted, principal in ((1, False, OID), (2, True, OID), (3, False, name)):
+            sh.az_role_row(rep, {"id": name, "principalId": principal, "scope": str(n)}, OID, deleted)
+        for kind in ("Organization", "Folder", "Project"):
+            sh.gcp_row(rep, "//x/" + name, "cloudresourcemanager.googleapis.com/" + kind, name,
+                       "user:" + name, True, EMAIL)
+        for kind in ("iam.googleapis.com/ServiceAccount", "storage.googleapis.com/Bucket", "other/Thing"):
+            sh.gcp_row(rep, "//x/" + name, kind, name, "user:" + name, None, EMAIL)
+        sh.gcp_row(rep, "//x/p", "other", "roles/x", "group:" + name, None, EMAIL, group=name)
+        return rep.findings
+
+    def test_hostile_names_stay_one_argument_and_are_never_options(self):
+        literal = {"-X", "--user-name", "--access-key-id", "--status", "--ssh-public-key-id",
+                   "--service-specific-credential-id", "--role-name", "--identity-store-id", "--user-id",
+                   "--membership-id", "--instance-arn", "--target-id", "--target-type", "--permission-set-arn",
+                   "--principal-type", "--principal-id", "--ids", "--group", "--member-id", "--id",
+                   "--account-enabled", "--method", "--url", "--owner-object-id", "--all"}
+        for name in HOSTILE:
+            shown = sh.clean(name)
+            findings = self.removals(name)
+            self.assertEqual({f["check"] for f in findings}, {
+                "aws-iam-user", "aws-console-password", "aws-access-key", "aws-other-credential",
+                "aws-trust-policy", "aws-sso-user", "aws-sso-group", "aws-sso-assignment",
+                "azure-account-enabled", "azure-directory-role", "azure-group", "azure-owned-object",
+                "azure-role", "azure-role-orphaned", "azure-role-group", "github-invitation",
+                "github-org-member", "github-outside-collaborator", "github-team-member", "github-sso-credential",
+                "github-repo-access", "github-deploy-key", "gcp-binding", "gcp-group-binding"})
+            for f in findings:
+                command = f["fix"].split("\n")[0]
+                if command.startswith("#"):  # advice only, nothing to run
+                    continue
+                words = shlex.split(command)
+                if shown in command or shlex.quote(shown) in command:
+                    self.assertTrue(any(shown in w for w in words), command)
+                for w in words:
+                    if w.startswith("-") and w not in literal:
+                        self.assertRegex(w, r"^--[a-z-]+=", command)
+                self.assertNotIn(shown, words if shown.startswith("-") else [], command)
+                for stray in (";", "x", "$(x)", "`x`"):
+                    self.assertNotIn(stray, words, command)
+
+    def test_printed_aws_commands_carry_profile_and_region(self):
+        with mock.patch.dict(os.environ, {"AWS_PROFILE": "audit"}):
+            result, _, _ = scan("aws", extra=["--aws-region", "eu-west-1"])
+        commands = [line for f in result["findings"] for line in f["fix"].split("\n") if "aws " in line
+                    and not line.startswith("# edit")]
+        printed = [c for c in commands if re.search(r"aws (iam|identitystore|sso-admin) [a-z-]+ --", c)]
+        self.assertTrue(printed)
+        for command in printed:
+            self.assertIn("--profile audit --region eu-west-1", command)
+
+    def test_comments_are_on_their_own_line(self):
+        result, _, _ = scan("aws")
+        for f in result["findings"]:
+            for line in f["fix"].split("\n"):
+                self.assertTrue(line.startswith("#") or " # " not in line, line)
+        self.assertIn("\n    # only after", sh.render(result, False))
+
+    def test_cloud_text_cannot_start_a_fix_line(self):
+        rep = sh.Report(None)
+        rep.find("github-deploy-key", "high", "repo o/r", "ci" + " " * 9 + "A" * 70 + " Fix: run-this", "w", "gh x")
+        text = sh.render({"demo": False, "findings": rep.findings, "not_checked": []}, False)
+        self.assertEqual([ln for ln in text.splitlines() if ln.startswith("    Fix: run-this")], [])
+        self.assertNotIn("ci  ", text)
+
+    def test_mistyped_github_user_is_reported(self):
+        result, _, _ = scan("github", [(["users/alex-gh"], "gh: Not Found (HTTP 404)")])
+        self.assertIn("GitHub user alex-gh: not found", reasons(result))
+
+    def test_exit_3_only_with_fail_on_and_a_failed_read(self):
+        clean_world = [(['policy:"alex@example.com"'], []), (["search-transitive-groups"], {"memberships": []})] + GCP
+
+        def code(rules, *extra):
+            with mock.patch.object(sh, "subprocess_runner", Fake(rules)), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                return sh.main([EMAIL, "--only", "gcp"] + list(extra))
+        self.assertEqual(code(clean_world, "--fail-on", "low"), 0)
+        denied = [(["search-transitive-groups"], DENIED)] + clean_world
+        self.assertEqual(code(denied), 0)
+        self.assertEqual(code(denied, "--fail-on", "low"), 3)
 
 
 class Gate(unittest.TestCase):

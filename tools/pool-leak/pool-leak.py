@@ -286,6 +286,16 @@ def match_statement(stmt, sqlish, partial):
     return hits
 
 
+LITERAL = re.compile(r"""(?<![\w$])[Ee]'(?:\\.|''|[^'\\])*'?|'(?:[^']|'')*'?|"(?:[^"]|"")*"?"""
+                     r"""|(\$(?:[A-Za-z_]\w*)?\$).*?(?:\1|\Z)""", re.S)
+PASSWORD = re.compile(r"""(?i)(password\s*=\s*)[^\s'";,&)]+""")
+
+
+def mask(stmt):
+    """SQL as it may be shown: no quoted literal and no password= value. Mask before cutting."""
+    return PASSWORD.sub(r"\1***", LITERAL.sub(lambda m: "'***'", stmt))
+
+
 def scan_sql(sql, sqlish=True, partial=False):
     for line, stmt in statements(sql):
         for check in match_statement(stmt, sqlish, partial):
@@ -398,7 +408,7 @@ def scan_python(source, path):
             for off, check, stmt in scan_sql(text, sqlish, isinstance(up, ast.BinOp)):
                 if event and check.startswith(("session-", "set-config")):
                     check = "connect-event-state"
-                add(n, check, stmt[:100], n.lineno + off)
+                add(n, check, mask(stmt)[:100], n.lineno + off)
             if re.search(r"(?:^|[?&\s])options=(?:-c|%2D)", text):
                 add(n, "startup-options", "connection string sets options=-c")
         elif isinstance(n, ast.Assign) and "psycopg2" in imports:
@@ -492,7 +502,7 @@ def scan_path(root):
                 source = re.sub(r"(?ms)^(COPY [^\n]*FROM stdin;)\n.*?^\\\.$",
                                 lambda m: m.group(1) + "\n" * m.group(0).count("\n"), source)
                 source = re.sub(r"(?m)^\\.*$", "", source)
-                found = [finding(c, "%s:%d" % (rel, line + 1), s[:100]) for line, c, s in scan_sql(source)]
+                found = [finding(c, "%s:%d" % (rel, line + 1), mask(s)[:100]) for line, c, s in scan_sql(source)]
         except OSError as e:
             not_checked.append(skipped(rel, e.strerror or "cannot read"))
         except UnicodeDecodeError:

@@ -4,12 +4,14 @@
 Read-only. Python 3.9+, standard library only. Run with --demo to see it on fake data.
 """
 import argparse
+import ipaddress
 import json
 import math
 import os
 import re
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import textwrap
@@ -88,8 +90,9 @@ def run(argv, timeout=120):
 def clean(value):
     """Strip control, format (bidi, zero width) and line separator characters everywhere."""
     if isinstance(value, str):
-        return "".join(" " if c in "\t\n\r" else c for c in value
+        text = "".join(" " if c in "\t\n\r" else c for c in value
                        if c in "\t\n\r" or unicodedata.category(c) not in ("Cc", "Cf", "Cs", "Zl", "Zp"))
+        return re.sub(r"\s{2,}", " ", text)  # padding could push cluster text onto a line of its own
     if isinstance(value, list):
         return [clean(v) for v in value]
     if isinstance(value, dict):
@@ -115,8 +118,14 @@ class Cluster:
         self.vpc_cni_config = None
         self.not_checked = []
         self.findings = []
+        self.context = None  # set for a live read, repeated in printed kubectl commands
+        self.failed = False  # something could not be checked, as opposed to a known limit
 
-    def skip(self, what, reason):
+    def kubectl(self):
+        return "kubectl --context=%s" % q(clean(self.context)) if self.context else "kubectl"
+
+    def skip(self, what, reason, failed=True):
+        self.failed = self.failed or failed
         entry = {"what": clean(what), "reason": clean(reason)}
         if entry not in self.not_checked:
             self.not_checked.append(entry)
@@ -439,8 +448,8 @@ def check_no_pdb(c, ns, system):
         if n >= 2 and not pdbs_for(c, w):
             c.add("no-pdb", "low", w["where"], "%d replicas and no PodDisruptionBudget" % n,
                   "A drain or node upgrade may evict all of them at the same moment.",
-                  "Create one: kubectl create poddisruptionbudget %s -n %s --selector=KEY=VALUE --max-unavailable=1"
-                  % (q(w["name"]), q(w["ns"])))
+                  "Create one:\n  $ %s create poddisruptionbudget %s -n %s --selector=KEY=VALUE --max-unavailable=1"
+                  % (c.kubectl(), q(w["name"]), q(w["ns"])))
 
 
 def check_pdb_blocks(c, ns, system):
@@ -456,7 +465,7 @@ def check_pdb_blocks(c, ns, system):
         where = "%s/PodDisruptionBudget/%s" % (pns, name)
         spec = pdb.get("spec") or {}
         rule = ", ".join("%s: %s" % (k, spec[k]) for k in ("minAvailable", "maxUnavailable") if k in spec)
-        look = "kubectl get pdb %s -n %s -o yaml" % (q(name), q(pns))
+        look = "\n  $ %s get pdb %s -n %s -o yaml" % (c.kubectl(), q(name), q(pns))
         if expected > 0 and pdb_blocks(pdb, expected):
             c.add("pdb-blocks", "high", where,
                   "%s with %d pods can never allow an eviction" % (rule, expected),
@@ -577,13 +586,14 @@ def check_memory_headroom(c, ns, system):
 
 
 NETPOL_TEST = """Test it yourself in a non-production cluster, in a scratch namespace:
-  $ kubectl create namespace np-test
-  $ kubectl -n np-test run server --image=nginx --labels=app=server --port=80 --expose
-  $ kubectl -n np-test wait --for=condition=Ready pod/server
-  $ printf '%s\\n' 'apiVersion: networking.k8s.io/v1' 'kind: NetworkPolicy' 'metadata: {name: deny-all}' 'spec: {podSelector: {}, policyTypes: [Ingress]}' | kubectl -n np-test apply -f -
-  $ kubectl -n np-test run client --rm -i --restart=Never --image=busybox -- wget -qO- -T 5 http://server
+  $ CTX=your-non-production-context
+  $ kubectl --context="$CTX" create namespace np-test
+  $ kubectl --context="$CTX" -n np-test run server --image=nginx --labels=app=server --port=80 --expose
+  $ kubectl --context="$CTX" -n np-test wait --for=condition=Ready pod/server
+  $ printf '%s\\n' 'apiVersion: networking.k8s.io/v1' 'kind: NetworkPolicy' 'metadata: {name: deny-all}' 'spec: {podSelector: {}, policyTypes: [Ingress]}' | kubectl --context="$CTX" -n np-test apply -f -
+  $ kubectl --context="$CTX" -n np-test run client --rm -i --restart=Never --image=busybox -- wget -qO- -T 5 http://server
 If wget prints the nginx page, policies are not enforced. A timeout means they are.
-  $ kubectl delete namespace np-test"""
+  $ kubectl --context="$CTX" delete namespace np-test"""
 
 
 def check_netpol(c, ns, system):
@@ -627,7 +637,7 @@ def check_netpol(c, ns, system):
         if (meta(n).get("labels") or {}).get("eks.amazonaws.com/compute-type") == "auto":
             odd.append("EKS Auto Mode enforces policies without a DaemonSet, if enabled")
     if odd:
-        c.skip("network policy enforcement", "; ".join(sorted(set(odd))))
+        c.skip("network policy enforcement", "; ".join(sorted(set(odd))), failed=False)
         return
     count = "%d NetworkPolicy object(s) exist" % len(policies)
     if aws_state == "off":
@@ -641,7 +651,7 @@ def check_netpol(c, ns, system):
         # The amazon-vpc-cni Helm chart writes this key; AWS does not say the managed add-on does.
         fix = ("With the managed add-on, first check for PolicyEndpoint objects in the namespaces "
                "that have policies. If they exist, the controller is working and this finding is "
-               "wrong:\n  $ kubectl get policyendpoints -A\n" + NETPOL_TEST)
+               "wrong:\n  $ %s get policyendpoints -A\n" % c.kubectl() + NETPOL_TEST)
     spaces = sorted({ns_of(p) for p in policies})
     c.add("netpol-not-enforced", severity, "cluster (policies in: %s)" % ", ".join(spaces[:5]),
           what,
@@ -683,6 +693,24 @@ def parse_ref(ref):
     return host, repo, tag or ("" if digest else "latest"), digest
 
 
+def is_local(host):
+    """localhost, or a literal loopback, link-local or private address. DNS names are not resolved."""
+    name = host.lower()
+    if name.count(":") == 1:  # host:port, as opposed to a bare IPv6 address
+        name = name.split(":")[0]
+    name = name.rstrip(".")
+    if name == "localhost" or name.endswith(".localhost") or name == "metadata.google.internal":
+        return True
+    try:
+        address = ipaddress.ip_address(socket.inet_aton(name))  # also reads short forms such as 127.1
+    except (OSError, ValueError):
+        try:
+            address = ipaddress.ip_address(name)
+        except ValueError:
+            return False
+    return address.is_private or address.is_loopback or address.is_link_local or address.is_unspecified
+
+
 def resolve(ref, runner, which):
     """What would a new pull of ref get? Returns (status, digest, detail).
 
@@ -692,6 +720,8 @@ def resolve(ref, runner, which):
     if not parsed:
         return "unknown", None, "not a plain image reference"
     host, repo, tag, digest = parsed
+    if is_local(host):
+        return "unknown", None, "registry host is localhost, link-local or private, not contacted"
     full = "%s/%s%s" % (host, repo, "@" + digest if digest else ":" + tag)
     ecr = ECR.fullmatch(host)
     if host.endswith("-docker.pkg.dev") and which("gcloud"):
@@ -766,7 +796,7 @@ def check_images(c, ns, system, runner, which):
         if digest is None or not running:
             c.skip("moved tag for image " + ref,
                    "docker cannot show the digest a tag points at" if digest is None
-                   else "the running pods report no repository digest to compare")
+                   else "the running pods report no repository digest to compare", failed=False)
         elif running - {digest}:
             c.add("image-tag-moved", "medium", where,
                   "Tag %s now points at a different image than the one running" % ref,
@@ -838,8 +868,9 @@ def render(result, scope, color):
             label = "\033[%sm%s\033[0m" % (codes[f["severity"]], label)
         out.append("")
         out.append("%s  %s" % (label, f["check"]))
-        out.append(wrap(f["where"], "  "))
-        out.append(wrap(f["what"], "  "))
+        # cluster names live here: wrapped lines hang deeper than "  Fix:" so none can pose as one
+        out.append(wrap(f["where"], "    ", "  "))
+        out.append(wrap(f["what"], "    ", "  "))
         out.append(wrap(f["why"], "       ", "  Why: "))
         lines = f["fix"].split("\n")
         out.append(wrap(lines[0], "       ", "  Fix: "))
@@ -867,9 +898,11 @@ def parse_args(argv):
     p.add_argument("-n", "--namespace", help="only this namespace")
     p.add_argument("--include-system", action="store_true", help="also report on system namespaces")
     p.add_argument("--check-images", action="store_true",
-                   help="ask each registry whether running images still exist, using gcloud, aws, crane or docker")
+                   help="ask each registry whether running images still exist, using gcloud, aws, crane or docker; "
+                        "this contacts registries named by the cluster (localhost and private addresses are skipped)")
     p.add_argument("--json", action="store_true", help="print one JSON object")
-    p.add_argument("--fail-on", choices=("high", "medium", "low"), help="exit 1 on a finding at or above this")
+    p.add_argument("--fail-on", choices=("high", "medium", "low"),
+                   help="exit 1 on a finding at or above this, 3 if none but something could not be checked")
     p.add_argument("--version", action="version", version=VERSION)
     args = p.parse_args(argv)
     if args.namespace and not re.fullmatch(_NS, args.namespace):
@@ -878,7 +911,7 @@ def parse_args(argv):
 
 
 def audit(args, runner=run, which=shutil.which):
-    """Returns (result, scope line, could_run)."""
+    """Returns (result, scope line, could_run, something_failed)."""
     c = Cluster()
     ns, system = args.namespace, args.include_system
     if args.demo:
@@ -896,7 +929,8 @@ def audit(args, runner=run, which=shutil.which):
             context = out.strip()
             if code or not context:
                 c.skip("cluster", "no context: " + first_line(err))
-                return report(c, False), "Could not find a kubectl context.", False
+                return report(c, False), "Could not find a kubectl context.", False, True
+        c.context = context
         source = "Context: %s." % clean(context)
         print("About to read kubectl context: " + clean(context), file=sys.stderr)
         read_live(c, context, ns, runner)
@@ -906,6 +940,10 @@ def audit(args, runner=run, which=shutil.which):
         source += " All namespaces, system ones included."
     else:
         source += " System namespaces (kube-system and similar) are skipped; use --include-system."
+    # An empty answer for -n usually means a mistyped name, which must not read as clean.
+    missing = bool(ns) and not any(c.items(r, ns) for r in RESOURCES if r not in CLUSTER_SCOPED)
+    if missing:
+        c.skip("namespace " + ns, "not found, or nothing in it: no object was read from it, check the name")
     run_checks(c, ns, system)
     if args.check_images or args.demo:
         if c.data["pods"] is None:
@@ -916,13 +954,13 @@ def audit(args, runner=run, which=shutil.which):
             except (AttributeError, TypeError, KeyError, ValueError) as e:
                 c.skip("images", "stopped on data in an unexpected shape (%s)" % e.__class__.__name__)
     else:
-        c.skip("images still present in their registry", "off by default, add --check-images")
-    return report(c, args.demo), source, not nothing_read(c)
+        c.skip("images still present in their registry", "off by default, add --check-images", failed=False)
+    return report(c, args.demo), source, not (missing or nothing_read(c)), c.failed
 
 
 def main(argv=None):
     args = parse_args(argv)
-    result, scope, ran = audit(args)
+    result, scope, ran, failed = audit(args)
     if args.json:
         print(json.dumps(result, indent=2))
     else:
@@ -932,6 +970,8 @@ def main(argv=None):
         return 2
     if args.fail_on and any(SEVERITY[f["severity"]] >= SEVERITY[args.fail_on] for f in result["findings"]):
         return 1
+    if args.fail_on and failed:
+        return 3
     return 0
 
 

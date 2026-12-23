@@ -48,6 +48,10 @@ One run covers one AWS account and one Google Cloud project. Every enabled AWS r
 and a multi-region trail is counted once although each region lists it. `--region` (repeatable)
 narrows this and the output says the others were not read.
 
+Exit codes: 0 finished, 1 a finding at or above `--fail-on`, 2 nothing could be checked or bad
+arguments, 3 (only with `--fail-on`) no such finding, but something could not be checked. Printed
+`aws` commands carry the `--profile` the run used, and `--region` where the command is regional.
+
 Tests: `python3 test_log-to-nowhere.py`.
 
 ## Sample output (from `--demo`, shortened)

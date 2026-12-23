@@ -50,7 +50,10 @@ Total: 29 findings (13 high, 12 medium, 4 low), 13 not checked. NOT a clean resu
 
 Anything not signed in, not installed, denied, truncated or left out by `--only` is listed under
 NOT CHECKED. Some limits always apply, so read that section even when there are no findings.
-Exit codes: 0 finished, 1 a finding at or above `--fail-on`, 2 nothing could be checked or bad arguments.
+Exit codes: 0 finished, 1 a finding at or above `--fail-on`, 2 nothing could be checked or bad arguments,
+3 (only with `--fail-on`) no such finding, but a read failed, was denied or came back incomplete. A
+`--github-user` that does not exist is reported as not found. Printed `aws` commands carry the
+`AWS_PROFILE` and `--aws-region` the run used.
 
 ## Minimum permissions
 

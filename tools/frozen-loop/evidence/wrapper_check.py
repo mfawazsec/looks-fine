@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["fastapi", "uvicorn"]
+# dependencies = ["fastapi>=0.168.4,<0.169", "uvicorn>=0.58.0,<0.59"]
 # ///
 """Does an `async def` wrapper take away FastAPI's thread for a plain `def` endpoint?
 

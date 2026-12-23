@@ -103,6 +103,9 @@ HIGH  session-advisory-lock
 | healthchecks | 54c16e9 | 0 | 0 |
 | patroni | 39186ea | 11 | 1 (expected value in a test assert) |
 
+These counts are the author's own reading of each flagged line. No evidence file is published for
+them.
+
 A true finding is not always a bug: patroni connects directly to PostgreSQL. None of these projects
 exercised the psycopg2 `set_session` or SQLAlchemy checks.
 

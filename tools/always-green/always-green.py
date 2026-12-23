@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.9"
-# dependencies = ["pyyaml"]
+# dependencies = ["pyyaml>=6.0.3,<7"]
 # ///
 """Find GitHub Actions pipelines that are green because the check never really ran.
 
@@ -31,6 +31,8 @@ TOOL = "always-green"
 SEVERITIES = ("low", "medium", "high")
 ACTIONS_APP_ID = 15368  # app_id GitHub returns for checks created by GitHub Actions
 MAX_FILE = 1_000_000
+MAX_EXPANDED = 3_000_000  # characters plus nodes once YAML aliases are written out
+MAX_RUN = 20_000          # characters of one `run:` script
 
 
 # ---------------------------------------------------------------- YAML with line numbers
@@ -44,8 +46,38 @@ class Str(str):
     line = 0
 
 
-class Loader(yaml.SafeLoader):
+class Expansion(ValueError):
     pass
+
+
+def expanded_size(node, seen):
+    """Size of the node with every alias written out. Each node is visited once."""
+    size = seen.get(id(node), 0)
+    if size is None:
+        raise Expansion("a YAML alias refers to itself")
+    if size:
+        return size
+    seen[id(node)] = None
+    if isinstance(node, yaml.ScalarNode):
+        size = 1 + len(node.value)
+    else:
+        children = node.value
+        if isinstance(node, yaml.MappingNode):
+            children = [part for pair in children for part in pair]
+        size = 1 + sum(expanded_size(child, seen) for child in children)
+    if size > MAX_EXPANDED:
+        raise Expansion("YAML aliases expand to more than %d characters" % MAX_EXPANDED)
+    seen[id(node)] = size
+    return size
+
+
+class Loader(yaml.SafeLoader):
+    def get_single_node(self):
+        # before construction, so that merge keys (`<<:`) cannot blow up either
+        node = super().get_single_node()
+        if node is not None:
+            expanded_size(node, {})
+        return node
 
 
 def _map(loader, node):
@@ -125,7 +157,7 @@ def evaluate(expr, ctx):
     text = str(expr).strip()
     if text.startswith("${{") and text.endswith("}}"):
         text = text[3:-2].strip()
-    if "${{" in text:
+    if len(text) > 5000 or "${{" in text:
         return None
     tokens, pos = [], 0
     while pos < len(text):
@@ -376,12 +408,12 @@ def shell_lists(script):
 
 
 WRAPPERS = re.compile(
-    r"^(?:(?:\w+=(?:\$\(.*?\)|'[^']*'|\"[^\"]*\"|\S*)|then|do|else|time|sudo(?: -E)?|env|nice|npx(?: --?[\w\-]+)*|"
-    r"pnpm exec|yarn exec|bundle exec|xvfb-run(?: --?[\w\-]+(?:=\S+)?)*|timeout \S+|[({]|"
-    r"(?:uv|poetry|pipenv|hatch|pdm) run(?: --(?:with|python|extra|group)[= ]\S+| --?[\w\-]+)*|"
-    r"(?:python[\d.]*|\$\{?PYTHON\}?) -m|coverage run(?: --?[\w\-=]+)* -m|\./node_modules/\.bin/)(?:\s+|(?<=[({/])))+")
+    r"^(?:(?:\w+=(?:\$\(.*?\)|'[^']*'|\"[^\"]*\"|\S*)|then|do|else|time|sudo(?: -E)?|env|nice|npx(?: -[\w\-]+)*|"
+    r"pnpm exec|yarn exec|bundle exec|xvfb-run(?: -[\w\-]+(?:=\S+)?)*|timeout \S+|[({]|"
+    r"(?:uv|poetry|pipenv|hatch|pdm) run(?: --(?:with|python|extra|group)[= ]\S+| -[\w\-]+)*|"
+    r"(?:python[\d.]*|\$\{?PYTHON\}?) -m|coverage run(?: -[\w\-=]+)* -m|\./node_modules/\.bin/)(?:\s+|(?<=[({/])))+")
 
-JS = r"(?:npm|pnpm|yarn|bun)(?: run)?(?: -{1,2}[\w\-]+(?:=\S+)?)*"
+JS = r"(?:npm|pnpm|yarn|bun)(?: run)?(?: -[\w\-]+(?:=\S+)?)*"
 CHECKS = [  # (kind, tool, regex anchored at the start of one command)
     ("test", "pytest", r"(?:pytest|py\.test)\b"),
     ("test", "tox", r"(?:tox|nox)\b"),
@@ -394,9 +426,9 @@ CHECKS = [  # (kind, tool, regex anchored at the start of one command)
     ("test", "cargo test", r"cargo(?: \+\S+)?(?: insta)? (?:test|nextest)\b"),
     ("test", "mvn test", r"(?:\./)?mvnw? (?:-\S+ )*(?:clean )?(?:test|verify)\b"),
     ("test", "gradle test", r"(?:\./)?gradlew? (?:-\S+ )*(?:clean )?(?:test|check)\b"),
-    ("test", "make test", r"(?:make|just|task) (?:-\S+ )*(?:(?:test|check|tests)(?:[\-_]\w+)*|[\w\-]+-tests?)(?!\S)"),
+    ("test", "make test", r"(?:make|just|task) (?:-\S+ )*(?:(?:test|check|tests)(?:[\-_][\w\-]*)?|[\w\-]+-tests?)(?!\S)"),
     ("test", "other test", r"(?:rspec|phpunit|ctest|dotnet test|bazel test|rake test|deno test|swift test|wasm-pack test)\b"),
-    ("test", "test script", r"(?:bash |sh )?(?:\./)?(?:[\w\-]+/)*(?:run[_\-])?tests?(?:[_\-]\w+)*\.sh\b"),
+    ("test", "test script", r"(?:bash |sh )?(?:\./)?(?:[\w\-]+/)*(?:run[_\-])?tests?(?:[_\-][\w\-]*)?\.sh\b"),
     ("lint", "eslint", JS + r" lint(?![\w\-])"),
     ("lint", "eslint", r"eslint\b"),
     ("lint", "ruff", r"ruff (?:check|format .*--check)"),
@@ -569,6 +601,9 @@ class Repo:
     def load_yaml(self, path):
         try:
             data = yaml.load(self.files[path], Loader=Loader)
+        except Expansion as exc:
+            self.skip(path, str(exc))
+            return None
         except (yaml.YAMLError, RecursionError, ValueError, TypeError) as exc:
             # the full message quotes the file, which may hold a secret: keep only the position
             mark = getattr(exc, "problem_mark", None)
@@ -577,7 +612,20 @@ class Repo:
         if not isinstance(data, dict):
             self.skip(path, "not a YAML mapping")
             return None
+        self.cap_runs(path, data)
         return data
+
+    def cap_runs(self, path, data):
+        for job in list(mapping(data.get("jobs")).values()) + [data.get("runs")]:
+            for step in seq(mapping(job).get("steps")):
+                run = mapping(step).get("run")
+                if isinstance(run, str) and len(run) > MAX_RUN:
+                    end = run.rfind("\n", 0, MAX_RUN)
+                    short = Str(run[:end if end > 0 else MAX_RUN])
+                    short.line = getattr(run, "line", 0)
+                    step["run"] = short
+                    self.skip("%s line %s" % (path, short.line),
+                              "run script is longer than %d characters, the rest was not checked" % MAX_RUN)
 
     def parse(self):
         for path in sorted(self.files):
@@ -1091,7 +1139,7 @@ def check_gates(repo, jobs):
                      "required check.",
                      "Add `if: always()` and fail unless every `needs.*.result` is success (or skipped on purpose).")
             continue
-        reads = re.search(r"needs(\.[\w\-*]+\.result|\[[^\]]+\]\.result)|toJSON\(\s*needs\s*\)", body, re.I)
+        reads = re.search(r"needs(\.[\w\-*]+\.result|\[[^\[\]]+\]\.result)|toJSON\(\s*needs\s*\)", body, re.I)
         only_on_failure = re.search(r"\b(failure|cancelled)\s*\(", str(expr))
         if not reads and not only_on_failure:
             repo.add("gate-passes-on-failure", "high", workflow.path, line,
@@ -1248,8 +1296,11 @@ def fetch_required(repo, slug, runner):
 def check_names(repo, workflow, job_id, depth=0):
     """Regexes for the check names a job can produce."""
     job = workflow.jobs[job_id]
-    name = job_name(job_id, job)
-    pattern = ".+".join(re.escape(part) for part in re.split(r"\$\{\{.*?\}\}", name))
+    name = job_name(job_id, job)[:300]
+    parts = re.split(r"\$\{\{.*?\}\}", name)
+    if len(parts) > 4:  # many wildcards in one regex backtrack without end
+        parts = [parts[0], parts[-1]]
+    pattern = ".+".join(re.escape(part) for part in parts)
     if "matrix" in mapping(job.get("strategy")) and "${{" not in name:
         pattern += r"(?: \(.*\))?"
     uses = str(job.get("uses") or "")

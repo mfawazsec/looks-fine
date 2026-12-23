@@ -439,5 +439,12 @@ class Measurement(unittest.TestCase):
         self.assertEqual(sum(not ok for ok, _ in threaded), 0)
 
 
+class Examples(unittest.TestCase):
+    def test_recorded_time_is_utc(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "example", "results.json"), encoding="utf-8") as handle:
+            self.assertIn('+00:00"', next(line for line in handle if '"measured_at"' in line))
+
+
 if __name__ == "__main__":
     unittest.main()

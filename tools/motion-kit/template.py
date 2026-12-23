@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.9"
-# dependencies = ["skia-python"]
+# dependencies = ["skia-python>=144.1,<145; python_version >= '3.10'", "skia-python<145; python_version < '3.10'"]
 # ///
 """A ball hops along a bar chart. One hop per bar, one second per hop, so it loops.
 Numbers come from data.json. Run: uv run template.py out.mp4"""

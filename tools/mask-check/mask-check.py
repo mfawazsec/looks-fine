@@ -136,6 +136,17 @@ def worker(spec):
             send({"err": type(e).__name__})
 
 
+def kill_group(proc):
+    """Kill a child and everything it started. `proc` leads its own session, so the group is ours."""
+    if hasattr(os, "killpg"):
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass  # nothing left in the group
+    proc.kill()
+    proc.wait()
+
+
 class Failed(Exception):
     """A trial gave no answer. An empty message means it hit the time limit."""
 
@@ -151,8 +162,7 @@ class Target:
 
     def close(self):
         if self.proc:
-            self.proc.kill()
-            self.proc.wait()
+            kill_group(self.proc)
             self.proc = None
 
     def _read(self, timeout):
@@ -169,7 +179,8 @@ class Target:
     def start(self):
         self.proc = subprocess.Popen(
             [sys.executable, os.path.abspath(__file__), "--_worker", json.dumps(self.spec)],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8")
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8",
+            start_new_session=True)
         self.lines = queue.Queue()
 
         def pump(stream, into):
@@ -208,11 +219,10 @@ class Target:
         try:
             out, _ = proc.communicate((text + "\n").encode("utf-8"), timeout=self.limit)
         except subprocess.TimeoutExpired:
-            if hasattr(os, "killpg"):
-                os.killpg(proc.pid, signal.SIGKILL)  # the whole pipeline we started
-            proc.kill()
-            proc.communicate()
             raise Failed()
+        finally:  # also on Ctrl-C, and for anything the command left in the background
+            kill_group(proc)
+            proc.stdout.close()
         if proc.returncode:
             raise Failed("the command exited with status %d" % proc.returncode)
         return out.decode("utf-8", "replace"), (time.perf_counter() - start) * 1000
@@ -578,6 +588,13 @@ def main(argv=None):
         worker(argv[1])
         return 0
     opts = parse_args(argv)
+
+    def interrupt(signum, frame):
+        raise KeyboardInterrupt
+
+    for name in ("SIGTERM", "SIGHUP"):  # children have their own sessions, so clean up ourselves
+        if hasattr(signal, name) and signal.getsignal(getattr(signal, name)) == signal.SIG_DFL:
+            signal.signal(getattr(signal, name), interrupt)
     try:
         result, done = scan(opts)
     except KeyboardInterrupt:

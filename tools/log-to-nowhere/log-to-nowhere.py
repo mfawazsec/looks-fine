@@ -71,8 +71,9 @@ UNSAFE_CHARS = re.compile(
 
 
 def clean(value):
-    """Strip terminal escapes, control and bidi characters from anything printed."""
-    return UNSAFE_CHARS.sub("", str(value))
+    """Strip terminal escapes, control and bidi characters from anything printed, collapse runs of spaces."""
+    # padding could push cloud text onto a line of its own
+    return re.sub(r"\s{2,}", " ", UNSAFE_CHARS.sub("", str(value)))
 
 
 def cmd(*parts):
@@ -129,14 +130,22 @@ class Scan:
         self.sources = []  # (label, plain answer)
         self.reads = 0
         self.cache = {}
+        self.regions = None  # --region values, repeated in printed commands
+        self.failed = False  # something could not be checked, as opposed to a known limit
 
-    def add(self, check, severity, where, what, why, fix):
+    def add(self, check, severity, where, what, why, fix, command=""):
+        """fix is prose. command is built by cmd() and is never cut out of the prose."""
         self.findings.append({
             "check": check, "severity": severity, "where": clean(where),
-            "what": clean(what), "why": clean(why), "fix": clean(fix),
+            "what": clean(what), "why": clean(why), "fix": clean(fix), "command": command,
         })
 
-    def skip(self, what, reason):
+    def aws(self, *parts):
+        """A printed aws command, with the profile this run used."""
+        return cmd("aws", *parts, *(["--profile", self.profile] if self.profile else []))
+
+    def skip(self, what, reason, failed=True):
+        self.failed = self.failed or failed
         entry = {"what": clean(what), "reason": clean(reason)}
         if entry not in self.not_checked:
             self.not_checked.append(entry)
@@ -295,8 +304,8 @@ def check_bucket(scan, trail, where):
         scan.add("aws-trail-bucket-unprotected", "low", where,
                  "bucket %s has neither versioning nor object lock" % bucket,
                  "A log file that is overwritten or deleted is gone for good.",
-                 "Run: " + cmd("aws", "s3api", "put-bucket-versioning", "--bucket", bucket,
-                               "--versioning-configuration", "Status=Enabled"))
+                 "Run", scan.aws("s3api", "put-bucket-versioning", "--bucket", bucket,
+                                 "--versioning-configuration", "Status=Enabled"))
 
     life, error = scan.call("aws", ["s3api", "get-bucket-lifecycle-configuration", "--bucket", bucket])
     if error is not None and "NoSuchLifecycleConfiguration" not in error:
@@ -326,9 +335,8 @@ def check_bucket(scan, trail, where):
         scan.add("aws-trail-expiry", "high" if kept < 90 else "medium", where,
                  "lifecycle deletes trail files after %s days, wanted %d%s" % (kept, scan.want, unread),
                  "Anything older than %s days cannot be investigated from this bucket." % kept,
-                 "Edit the rule in %s: %s. Review with: %s" % (
-                     bucket, "; ".join(names),
-                     cmd("aws", "s3api", "get-bucket-lifecycle-configuration", "--bucket", bucket)))
+                 "Edit the rule in %s: %s. Review with" % (bucket, "; ".join(names)),
+                 scan.aws("s3api", "get-bucket-lifecycle-configuration", "--bucket", bucket))
     return "ok", kept
 
 
@@ -341,9 +349,9 @@ def report_missing_bucket(scan, trail, where, bucket):
                "and with a bucket policy that allows CloudTrail it would receive your logs.")
     scan.add("aws-trail-bucket-missing", "high", where,
              "the trail writes to bucket %s, which does not exist" % bucket, why,
-             "Recreate the bucket with the CloudTrail bucket policy, or point the trail at one you own: "
-             + cmd("aws", "cloudtrail", "update-trail", "--name", trail["TrailARN"],
-                   "--s3-bucket-name", "YOUR-BUCKET", "--region", trail.get("HomeRegion", "")))
+             "Recreate the bucket with the CloudTrail bucket policy, or point the trail at one you own",
+             scan.aws("cloudtrail", "update-trail", "--name", trail["TrailARN"],
+                      "--s3-bucket-name", "YOUR-BUCKET", "--region", trail.get("HomeRegion", "")))
 
 
 def check_delivery(scan, trail, where):
@@ -359,7 +367,7 @@ def check_delivery(scan, trail, where):
     if not status["IsLogging"]:
         scan.add("aws-trail-not-delivering", "high", where, "logging is stopped",
                  "The trail exists, so the console looks set up, but it records nothing.",
-                 "Run: " + cmd("aws", "cloudtrail", "start-logging", "--name", arn, "--region", region))
+                 "Run", scan.aws("cloudtrail", "start-logging", "--name", arn, "--region", region))
         return False
     problem = None
     last = parse_time(status.get("LatestDeliveryTime"))
@@ -381,8 +389,8 @@ def check_delivery(scan, trail, where):
     if problem:
         scan.add("aws-trail-not-delivering", "high", where, problem,
                  "CloudTrail says it is logging, but the archive is not receiving the records.",
-                 "Fix the bucket policy (and KMS key policy) for CloudTrail, then check: "
-                 + cmd("aws", "cloudtrail", "get-trail-status", "--name", arn, "--region", region))
+                 "Fix the bucket policy (and KMS key policy) for CloudTrail, then check",
+                 scan.aws("cloudtrail", "get-trail-status", "--name", arn, "--region", region))
         return False
     return True
 
@@ -410,7 +418,8 @@ def selector_gaps(info, trail):
 
 def aws_regions(scan, chosen):
     if chosen:
-        scan.skip("AWS regions other than %s" % ", ".join(chosen), "not asked for (--region)")
+        scan.skip("AWS regions other than %s" % ", ".join(chosen), "not asked for (--region)", failed=False)
+        scan.regions = chosen
         return chosen
     items, _ = scan.listing("aws", ["ec2", "describe-regions"], "Regions", "the list of AWS regions")
     return sorted(r["RegionName"] for r in items if r.get("RegionName"))
@@ -482,27 +491,28 @@ def check_trails(scan, regions):
             for severity, what in gaps:
                 scan.add("aws-trail-events-excluded", severity, where, what,
                          "Those actions are not in this archive, and no other healthy multi-region trail covers them.",
-                         "Review the selectors, then record all read and write management events: "
-                         + cmd("aws", "cloudtrail", "get-event-selectors", "--trail-name", arn,
-                               "--region", trail.get("HomeRegion", "")))
+                         "Review the selectors, then record all read and write management events",
+                         scan.aws("cloudtrail", "get-event-selectors", "--trail-name", arn,
+                                  "--region", trail.get("HomeRegion", "")))
 
     lake_note = "" if lake_complete else " (CloudTrail Lake could not be fully read)"
-    create = ("Into a bucket you own, run aws cloudtrail start-logging after: "
-              + cmd("aws", "cloudtrail", "create-trail", "--name", "audit", "--s3-bucket-name", "YOUR-BUCKET",
-                    "--is-multi-region-trail"))
+    create = "Into a bucket you own, run aws cloudtrail start-logging after"
+    create_command = scan.aws("cloudtrail", "create-trail", "--name", "audit", "--s3-bucket-name", "YOUR-BUCKET",
+                              "--is-multi-region-trail",
+                              *(["--region", scan.regions[0]] if scan.regions else []))
     covered_by_lake = lake_days is not None and lake_days >= scan.want
     if complete and not trails and not covered_by_lake:
         extra = ""
         if lake_days is not None:
             extra = " A CloudTrail Lake store keeps only %d days." % lake_days
         scan.add("aws-no-trail", "high", "AWS account", "no CloudTrail trail in any region read" + lake_note,
-                 "Only the 90-day event history exists. Older activity is gone." + extra, create)
+                 "Only the 90-day event history exists. Older activity is gone." + extra, create, create_command)
     elif complete and trails and not any(t.get("IsMultiRegionTrail") for t in trails.values()):
         gap = [r for r in regions if r not in {t.get("HomeRegion") for t in trails.values()}]
         if gap and not covered_by_lake:
             scan.add("aws-no-trail", "medium", "AWS account",
                      "no trail covers these regions: " + ", ".join(gap),
-                     "Activity there is only in the 90-day event history.", create)
+                     "Activity there is only in the 90-day event history.", create, create_command)
 
     if archive:
         # Say which regions when no working trail covers all of them.
@@ -537,9 +547,9 @@ def check_flow_logs(scan, regions):
                 scan.add("aws-flowlog-failed", "medium", where,
                          "delivery status is FAILED: %s" % flow.get("DeliverLogsErrorMessage", "no message"),
                          "The flow log shows as Active while records are being lost.",
-                         "Fix the role or destination policy, then check: "
-                         + cmd("aws", "ec2", "describe-flow-logs", "--flow-log-ids", flow.get("FlowLogId", ""),
-                               "--region", region))
+                         "Fix the role or destination policy, then check",
+                         scan.aws("ec2", "describe-flow-logs", "--flow-log-ids", flow.get("FlowLogId", ""),
+                                  "--region", region))
             if flow.get("LogDestinationType") in (None, "cloud-watch-logs") and flow.get("LogGroupName"):
                 name = flow["LogGroupName"]
                 groups, ok = scan.listing("aws", ["logs", "describe-log-groups", "--log-group-name-prefix", name,
@@ -554,8 +564,8 @@ def check_flow_logs(scan, regions):
                     scan.add("aws-flowlog-retention", "low", where,
                              "log group %s deletes records after %d days, wanted %d" % (name, days, scan.want),
                              "Network history older than that is gone.",
-                             "Run: " + cmd("aws", "logs", "put-retention-policy", "--log-group-name", name,
-                                           "--retention-in-days", retention_choice(scan.want), "--region", region))
+                             "Run", scan.aws("logs", "put-retention-policy", "--log-group-name", name,
+                                             "--retention-in-days", retention_choice(scan.want), "--region", region))
     if total:
         answer = "%d configured, %d failing to deliver" % (total, failed)
     elif complete:
@@ -617,22 +627,23 @@ def check_default_route(scan, project, sinks, buckets):
     if sink.get("disabled"):
         scan.add("gcp-default-sink", "high", where, "the _Default sink is disabled",
                  "Application, request and Data Access logs are not stored in the project unless another sink takes them.",
-                 "Run: " + cmd("gcloud", "logging", "sinks", "update", "_Default", "--no-disabled", "--project", project))
+                 "Run", cmd("gcloud", "logging", "sinks", "update", "_Default", "--no-disabled", "--project", project))
         scan.sources.append((label, "nowhere in this project (_Default sink disabled)"))
         return
     text = sink.get("filter", "")
     if re.sub(r"\bAND\b|[()\s]", "", DEFAULT_SINK_CLAUSE.sub("", text)):
         severity, why = drops(text)
         scan.add("gcp-default-sink", severity, where, "the sink filter was changed: %s" % text, why,
-                 "Review it: " + cmd("gcloud", "logging", "sinks", "describe", "_Default", "--project", project))
+                 "Review it", cmd("gcloud", "logging", "sinks", "describe", "_Default", "--project", project))
     for exclusion in sink.get("exclusions") or []:
         if exclusion.get("disabled"):
             continue
         severity, why = drops(exclusion.get("filter", ""))
         scan.add("gcp-default-sink", severity, where,
                  "exclusion %s drops: %s" % (exclusion.get("name", "?"), exclusion.get("filter", "")), why,
-                 "If those entries matter, remove it: " + cmd("gcloud", "logging", "sinks", "update", "_Default",
-                       "--remove-exclusions", exclusion.get("name", ""), "--project", project))
+                 "If those entries matter, remove it",
+                 cmd("gcloud", "logging", "sinks", "update", "_Default",
+                     "--remove-exclusions", exclusion.get("name", ""), "--project", project))
 
     destination = sink.get("destination", "")
     parts = bucket_parts(destination)
@@ -650,8 +661,9 @@ def check_default_route(scan, project, sinks, buckets):
                  "project %s, log bucket %s" % (owner, name),
                  "keeps logs for %d days, wanted %d" % (days, scan.want),
                  "Anything older than %d days cannot be investigated from this bucket." % days,
-                 "Run (extra storage is billed): " + cmd("gcloud", "logging", "buckets", "update", name,
-                       "--location=" + location, "--retention-days=%d" % min(scan.want, 3650), "--project", owner))
+                 "Run (extra storage is billed)",
+                 cmd("gcloud", "logging", "buckets", "update", name,
+                     "--location=" + location, "--retention-days=%d" % min(scan.want, 3650), "--project", owner))
 
 
 def log_bucket_days(scan, parts, buckets):
@@ -686,8 +698,8 @@ def gcs_expiry(bucket):
 def missing_destination(scan, project, sink, where, what, extra=""):
     scan.add("gcp-sink-broken", "high", where, "the destination %s does not exist" % what,
              "Every entry this sink matches is thrown away." + extra,
-             "Recreate the destination or update the sink: "
-             + cmd("gcloud", "logging", "sinks", "describe", sink.get("name", ""), "--project", project))
+             "Recreate the destination or update the sink",
+             cmd("gcloud", "logging", "sinks", "describe", sink.get("name", ""), "--project", project))
 
 
 def check_sink(scan, project, sink, buckets):
@@ -698,7 +710,7 @@ def check_sink(scan, project, sink, buckets):
     if sink.get("disabled"):
         scan.add("gcp-sink-broken", "medium", where, "the sink is disabled",
                  "It is listed like a working export but copies nothing.",
-                 "Run: " + cmd("gcloud", "logging", "sinks", "update", name, "--no-disabled", "--project", project))
+                 "Run", cmd("gcloud", "logging", "sinks", "update", name, "--no-disabled", "--project", project))
         return "%s: nowhere (disabled)" % name
     if destination.startswith("storage.googleapis.com/"):
         bucket_name = destination.split("/", 1)[1]
@@ -707,7 +719,8 @@ def check_sink(scan, project, sink, buckets):
             return "%s: unknown" % name
         bucket, error = scan.call("gcloud", ["storage", "buckets", "describe", "gs://" + bucket_name, "--raw"])
         if error is not None:
-            if re.search(r"\b404\b", error):
+            # the error code only: a bucket name such as logs-404 is not a "not found"
+            if re.search(r"not found: 404\b|HTTPError 404\b|\(404\)", error):
                 missing_destination(scan, project, sink, where, "bucket " + bucket_name,
                                     " Bucket names are global, so someone else could create this one.")
                 return "%s: nowhere" % name
@@ -724,8 +737,9 @@ def check_sink(scan, project, sink, buckets):
             scan.add("gcp-archive-expiry", "high" if days < 90 else "medium", where,
                      "bucket %s deletes objects after %d days, wanted %d" % (bucket_name, days, scan.want),
                      "The long-term copy is shorter than you think.",
-                     "Edit the lifecycle rule. Review: " + cmd("gcloud", "storage", "buckets", "describe",
-                           "gs://" + bucket_name, "--format=default(lifecycle_config)"))
+                     "Edit the lifecycle rule. Review",
+                     cmd("gcloud", "storage", "buckets", "describe",
+                         "gs://" + bucket_name, "--format=default(lifecycle_config)"))
         return "%s: bucket %s, %s" % (name, bucket_name, days_text)
     if destination.startswith("pubsub.googleapis.com/"):
         match = re.search(r"projects/([^/]+)/topics/([^/]+)$", destination)
@@ -748,10 +762,11 @@ def check_sink(scan, project, sink, buckets):
             scan.add("gcp-archive-expiry", "high" if days < 90 else "medium", where,
                      "destination log bucket %s keeps %d days, wanted %d" % (parts[2], days, scan.want),
                      "The copy expires before you may need it.",
-                     "Run: " + cmd("gcloud", "logging", "buckets", "update", parts[2], "--location=" + parts[1],
-                                   "--retention-days=%d" % min(scan.want, 3650), "--project", parts[0]))
+                     "Run", cmd("gcloud", "logging", "buckets", "update", parts[2], "--location=" + parts[1],
+                                "--retention-days=%d" % min(scan.want, 3650), "--project", parts[0]))
         return "%s: log bucket %s, %d days" % (name, parts[2], days)
-    scan.skip("destination of %s" % where, "existence and retention of this destination type are not checked: %s" % destination)
+    scan.skip("destination of %s" % where, "existence and retention of this destination type are not checked: %s" % destination,
+              failed=False)
     return "%s: %s (not checked)" % (name, destination)
 
 
@@ -775,9 +790,9 @@ def check_sink_errors(scan, project, default_stored):
         scan.add("gcp-sink-broken", "high", "project %s, sink %s" % (project, name),
                  "Cloud Logging reported %s in the last 7 days" % code,
                  "Entries that fail to route are skipped and cannot be recovered from this sink.",
-                 "Read the detail: " + cmd("gcloud", "logging", "read",
-                       'logName:sink_error AND resource.labels.name="%s"' % name,
-                       "--project", project, "--freshness=7d"))
+                 "Read the detail",
+                 cmd("gcloud", "logging", "read", 'logName:sink_error AND resource.labels.name="%s"' % name,
+                     "--project", project, "--freshness=7d"))
 
 
 def check_data_access(scan, project, default_stored):
@@ -861,7 +876,8 @@ def scan_gcp(scan, project):
     else:
         answer = "unknown, see what was not checked"
     scan.sources.append(("Log archive (sinks)", answer))
-    scan.skip("organization and folder log sinks", "not read by this tool; they may keep copies or take logs first")
+    scan.skip("organization and folder log sinks", "not read by this tool; they may keep copies or take logs first",
+              failed=False)
     if scan.reads == reads:
         del scan.sources[first:]
         scan.sources.insert(first, ("Google Cloud", "unknown, see what was not checked"))
@@ -991,10 +1007,9 @@ def shell_lines(command):
     return " \\\n".join("         " + line for line in lines)
 
 
-def fix_text(fix):
-    parts = re.split(r": (?=(?:aws|gcloud) )", fix, maxsplit=1)
-    if len(parts) == 2:
-        return wrap("Fix: " + parts[0] + ":", "       ", "  ") + "\n" + shell_lines(parts[1])
+def fix_text(fix, command):
+    if command:
+        return wrap("Fix: " + fix + ":", "       ", "  ") + "\n" + shell_lines(command)
     return wrap("Fix: " + fix, "       ", "  ")
 
 
@@ -1002,15 +1017,16 @@ def render(scan, demo, colour):
     out = []
     if demo:
         out.append("DEMO DATA: fake accounts, nothing was read from any cloud.\n")
-    out += [wrap("%s: %s." % (clean(label), clean(answer)), "  ", "") for label, answer in scan.sources]
+    # lines holding cloud text wrap deeper than "  Fix:", so a wrapped name cannot pose as one
+    out += [wrap("%s: %s." % (clean(label), clean(answer)), "    ", "") for label, answer in scan.sources]
     codes = {"high": "1;31", "medium": "33", "low": "36"}
     ordered = sorted(scan.findings, key=lambda f: (SEVERITIES.index(f["severity"]), f["check"], f["where"]))
     for f in ordered:
         out.append("\n%s %s" % (paint(f["severity"].upper(), codes[f["severity"]], colour), f["check"]))
-        out.append(wrap(f["where"], "  "))
-        out.append(wrap(f["what"], "  "))
+        out.append(wrap(f["where"], "    ", "  "))
+        out.append(wrap(f["what"], "    ", "  "))
         out.append(wrap("Why: " + f["why"], "       ", "  "))
-        out.append(fix_text(f["fix"]))
+        out.append(fix_text(f["fix"], f["command"]))
     if scan.not_checked:
         out.append("\nNot checked:")
         out += [wrap("%s: %s" % (n["what"], n["reason"]), "    ", "  - ") for n in scan.not_checked]
@@ -1036,7 +1052,8 @@ def main(argv=None, transport=subprocess_transport, now=None):
     parser.add_argument("--region", action="append", help="AWS region, repeatable (default: all enabled)")
     parser.add_argument("--demo", action="store_true", help="run over built-in fake data")
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("--fail-on", choices=SEVERITIES)
+    parser.add_argument("--fail-on", choices=SEVERITIES,
+                        help="exit 1 on a finding at or above this, 3 if none but something could not be checked")
     args = parser.parse_args(argv)
 
     if args.demo:
@@ -1063,6 +1080,8 @@ def main(argv=None, transport=subprocess_transport, now=None):
         limit = SEVERITIES.index(args.fail_on)
         if any(SEVERITIES.index(f["severity"]) <= limit for f in scan.findings):
             return 1
+        if scan.failed:
+            return 3
     return 0
 
 

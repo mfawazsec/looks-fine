@@ -517,6 +517,57 @@ class Output(unittest.TestCase):
         self.assertNotIn("\x1b", out)
 
 
+class Hardening(unittest.TestCase):
+    def test_printed_aws_commands_carry_profile_and_region(self):
+        answers = aws_fixture()
+        answers[STATUS] = {"IsLogging": False}
+        scan = tool.Scan(lambda argv: transport_for(answers)(argv[:argv.index("--profile")]), 365, NOW, "audit")
+        tool.scan_aws(scan, [REGION])
+        command = next(f["command"] for f in scan.findings if f["check"] == "aws-trail-not-delivering")
+        self.assertTrue(command.endswith("--region us-east-1 --profile audit"), command)
+        answers[TRAILS] = {"trailList": []}
+        scan = tool.Scan(lambda argv: transport_for(answers)(argv[:argv.index("--profile")]), 365, NOW, "audit")
+        tool.scan_aws(scan, [REGION])
+        self.assertIn("--region us-east-1 --profile audit", scan.findings[0]["command"])
+
+    def test_rule_id_never_becomes_a_command_or_breaks_the_report(self):
+        for rule_id in ("aws team's cleanup", "aws s3 rm s3://prod --recursive", "x: aws s3 rb s3://prod"):
+            for versioning in ({"Status": "Enabled"}, {}):
+                answers = aws_fixture()
+                answers[LIFE] = lifecycle(30, ID=rule_id)
+                answers["aws s3api get-bucket-versioning --bucket demo-logs"] = versioning
+                code, text = run_main(["--cloud", "aws"], answers)
+                self.assertEqual(code, 0, rule_id)
+                self.assertIn("aws-trail-expiry", text)
+                commands = [ln.strip() for ln in text.splitlines() if ln.startswith("         ")]
+                self.assertEqual([c for c in commands if "prod" in c or "team" in c], [], rule_id)
+
+    def test_cloud_text_cannot_start_a_fix_line(self):
+        answers = aws_fixture()
+        answers[TRAILS]["trailList"][0]["Name"] = "t" + " " * 8 + "A" * 75 + " Fix: run-this"
+        answers[STATUS] = {"IsLogging": False}
+        _, text = run_main(["--cloud", "aws"], answers)
+        self.assertEqual([ln for ln in text.splitlines() if ln.startswith("  Fix: run-this")], [])
+        self.assertNotIn("t  ", text)
+
+    def test_exit_3_only_with_fail_on_and_a_failed_read(self):
+        self.assertEqual(run_main(["--cloud", "aws", "--fail-on", "high"], aws_fixture())[0], 0)
+        answers = aws_fixture()
+        answers[FLOWS] = DENIED
+        self.assertEqual(run_main(["--cloud", "aws"], answers)[0], 0)
+        self.assertEqual(run_main(["--cloud", "aws", "--fail-on", "low"], answers)[0], 3)
+        self.assertEqual(run_main(["--cloud", "aws", "--region", REGION, "--fail-on", "low"], aws_fixture())[0], 0)
+
+    def test_404_in_a_bucket_name_is_not_a_missing_bucket(self):
+        answers = gcp_fixture()
+        answers[SINKS][2]["destination"] = "storage.googleapis.com/logs-404-x"
+        describe = "gcloud storage buckets describe gs://logs-404-x --raw"
+        answers[describe] = "ERR ERROR: HTTPError 403: no storage.buckets.get access to logs-404-x (project 404)"
+        self.assertEqual(checks(scan_gcp(answers)), [])
+        answers[describe] = "ERR ERROR: gs://logs-404-x not found: 404."
+        self.assertEqual(checks(scan_gcp(answers)), ["gcp-sink-broken"])
+
+
 class WithStubCommands(unittest.TestCase):
     """The real subprocess path, against fake aws and gcloud scripts on PATH."""
 
@@ -551,7 +602,8 @@ print(json.dumps(answer))
         report = json.loads(done.stdout)
         self.assertEqual((done.returncode, done.stderr), (1, ""))
         self.assertEqual(sorted(report), ["demo", "findings", "not_checked", "tool", "version"])
-        self.assertEqual(sorted(report["findings"][0]), ["check", "fix", "severity", "what", "where", "why"])
+        self.assertEqual(sorted(report["findings"][0]),
+                         ["check", "command", "fix", "severity", "what", "where", "why"])
 
     def test_permission_errors_everywhere_exit_2(self):
         done = self.run_tool({}, "--project", "demo-project")

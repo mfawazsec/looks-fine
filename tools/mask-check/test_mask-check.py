@@ -4,9 +4,11 @@ import json
 import os
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -158,6 +160,80 @@ class Compare(Base):
         lines = lambda seed: [row[3] for row in mc.random_lines(seed, 20)]
         self.assertEqual(lines(3), lines(3))
         self.assertNotEqual(lines(3), lines(4))
+
+
+@unittest.skipUnless(hasattr(os, "killpg"), "process groups need macOS or Linux")
+class Children(Base):
+    """Whatever the masking code starts must be gone when the run ends."""
+
+    def started(self, pidfile):
+        with open(pidfile) as f:
+            return [int(p) for p in f.read().split()]
+
+    def assert_gone(self, pidfile):
+        pids = self.started(pidfile)
+        self.assertTrue(pids)
+        deadline = time.time() + 5
+        for pid in pids:
+            while time.time() < deadline:
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    break
+                time.sleep(0.05)
+            else:
+                os.kill(pid, 9)
+                self.fail("process %d was left running" % pid)
+
+    def command(self, pidfile, then):
+        return "sh -c %s" % shlex.quote("sleep 30 >/dev/null 2>&1 & echo $! >> %s; %s" % (shlex.quote(pidfile), then))
+
+    def test_command_timeout_and_normal_close(self):
+        for name, then in (("timeout", "sleep 30"), ("normal", "cat")):
+            pidfile = os.path.join(self.dir, name)
+            target = mc.Target({"kind": "command", "name": self.command(pidfile, then)}, "t", 0.5)
+            try:
+                target.call("x")
+            except mc.Failed:
+                pass
+            self.assert_gone(pidfile)
+
+    def test_function_worker_timeout_and_close(self):
+        for name, after in (("fhang", "time.sleep(30)"), ("fok", "pass")):
+            pidfile = os.path.join(self.dir, name + ".pid")
+            with open(os.path.join(self.dir, name + ".py"), "w", encoding="utf-8") as f:
+                f.write("import subprocess, time\ndef f(s):\n    p = subprocess.Popen(['sleep', '30'])\n"
+                        "    open(%r, 'a').write('%%d ' %% p.pid)\n    %s\n    return s\n" % (pidfile, after))
+            cwd = os.getcwd()
+            os.chdir(self.dir)
+            try:
+                target = mc.Target({"kind": "function", "name": name + ":f"}, "t", 0.5)
+                try:
+                    target.call("x")
+                except mc.Failed:
+                    pass
+                target.close()
+            finally:
+                os.chdir(cwd)
+            self.assert_gone(pidfile)
+
+    def test_interrupt_and_terminate(self):
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            pidfile = os.path.join(self.dir, "sig%d" % sig)
+            proc = subprocess.Popen(
+                [sys.executable, "-B", SCRIPT, "--timeout", "30", "--command", self.command(pidfile, "sleep 30")],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                preexec_fn=lambda: signal.signal(signal.SIGINT, signal.default_int_handler))
+            try:
+                deadline = time.time() + 10
+                while not (os.path.exists(pidfile) and self.started(pidfile)) and time.time() < deadline:
+                    time.sleep(0.05)
+                proc.send_signal(sig)
+                self.assertEqual(proc.wait(10), 2)
+            finally:
+                proc.kill()
+                proc.wait()
+            self.assert_gone(pidfile)
 
 
 class Contract(Base):

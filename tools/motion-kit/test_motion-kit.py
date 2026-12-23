@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.9"
-# dependencies = ["skia-python"]
+# dependencies = ["skia-python>=144.1,<145; python_version >= '3.10'", "skia-python<145; python_version < '3.10'"]
 # ///
 """Run: uv run test_motion-kit.py (needs ffmpeg and ffprobe)."""
 import json

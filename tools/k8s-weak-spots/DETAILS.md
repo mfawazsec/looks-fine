@@ -14,6 +14,11 @@ python3 k8s-weak-spots.py --check-images
 python3 k8s-weak-spots.py --json --fail-on high
 ```
 
+Exit codes: 0 finished, 1 a finding at or above `--fail-on`, 2 nothing could be checked or bad
+arguments, 3 (only with `--fail-on`) no such finding, but something could not be checked. A `-n`
+namespace with nothing in it is reported as not found, with exit code 2. Printed `kubectl` commands
+carry the `--context` that was read; the network policy test asks for a non-production one.
+
 Offline: save the output, then audit the directory on any machine.
 
 ```
@@ -68,8 +73,11 @@ EKS. No Secrets.
 
 `--check-images` uses your own login: `gcloud` for `*-docker.pkg.dev` (Artifact Registry read),
 `aws` for private ECR (`ecr:DescribeImages`), otherwise `crane`, otherwise `docker manifest inspect`.
-It contacts every registry named by a running pod. Only a "not found" answer is a finding. A refused
-or failed request is listed as not checked.
+It contacts the registries named by the cluster, so anyone who can create a pod chooses a host your
+machine connects to. Hosts that are localhost, link-local or a private IP address are skipped and
+listed as not checked. DNS names are not resolved first, so a name that points at a private address is
+still contacted. Only a "not found" answer is a finding. A refused or failed request is listed as not
+checked.
 
 ## Good to know
 

@@ -32,13 +32,21 @@ KEY_ID_RE = re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{12,}\b")
 
 
 def clean(value):
-    """Strip control, bidi and other invisible characters, and mask access key ids."""
+    """Strip control, bidi and other invisible characters, collapse runs of spaces, mask access key ids."""
     text = "".join(c for c in str(value) if unicodedata.category(c) not in ("Cc", "Cf", "Cs", "Zl", "Zp"))
+    text = re.sub(r"\s{2,}", " ", text)  # padding could push cloud text onto a line of its own
     return KEY_ID_RE.sub(lambda m: "****" + m.group()[-4:], text)
 
 
 def cmd(*args):
-    return shlex.join(clean(a) for a in args)
+    out = []
+    for arg in map(clean, args):
+        # a value that starts with a dash would be read as an option: join it to its flag
+        if out and arg.startswith("-") and out[-1].startswith("--") and "=" not in out[-1]:
+            out[-1] += "=" + arg
+        else:
+            out.append(arg)
+    return shlex.join(out)
 
 
 # ---------------------------------------------------------------- CLI access
@@ -182,17 +190,24 @@ ABSENT = object()  # the CLI said the thing does not exist
 
 
 class Report:
-    def __init__(self, runner):
+    def __init__(self, runner, aws_tail=()):
         self.runner = runner
         self.findings, self.skipped, self.checks = [], {}, 0
+        self.aws_tail = list(aws_tail)  # --profile/--region this run used
+        self.failed = False  # something could not be checked, as opposed to a known limit
 
-    def find(self, check, severity, where, what, why, fix):
+    def aws(self, *args):
+        return cmd("aws", *args, *self.aws_tail)
+
+    def find(self, check, severity, where, what, why, fix, note=""):
+        fix = clean(fix) + ("\n# " + clean(note) if note else "")
         row = {"check": check, "severity": severity, "where": clean(where), "what": clean(what),
-               "why": clean(why), "fix": clean(fix)}
+               "why": clean(why), "fix": fix}
         if row not in self.findings:
             self.findings.append(row)
 
-    def skip(self, what, reason, item=None):
+    def skip(self, what, reason, item=None, failed=True):
+        self.failed = self.failed or failed
         items = self.skipped.setdefault((clean(what), clean(reason)), [])
         if item is not None and clean(item) not in items:
             items.append(clean(item))
@@ -253,6 +268,8 @@ IMPERSONATE = {"roles/iam.serviceAccountTokenCreator", "roles/iam.serviceAccount
 def gcp_remove(resource, asset_type, member, role, condition):
     name = resource.split("/", 3)[-1] if resource.startswith("//") else resource
     tail = ["--member=" + member, "--role=" + role] + (["--all"] if condition else [])
+    if name.split("/")[-1].startswith("-"):  # no way to pass this as a positional argument safely
+        return "# the resource name starts with a dash, remove this binding in the console: %s" % cmd(name, *tail)
     kinds = {
         "cloudresourcemanager.googleapis.com/Organization": ["gcloud", "organizations"],
         "cloudresourcemanager.googleapis.com/Folder": ["gcloud", "resource-manager", "folders"],
@@ -265,7 +282,7 @@ def gcp_remove(resource, asset_type, member, role, condition):
     if asset_type == "storage.googleapis.com/Bucket":
         return cmd("gcloud", "storage", "buckets", "remove-iam-policy-binding", "gs://" + name.split("/")[-1], *tail)
     return "# use the remove-iam-policy-binding command for %s on %s with %s" % (
-        clean(asset_type), cmd(name), cmd(*tail))
+        cmd(asset_type), cmd(name), cmd(*tail))
 
 
 def gcp_row(rep, resource, asset_type, role, member, condition, email, group=None, source=""):
@@ -365,13 +382,14 @@ def check_gcp(rep, opts):
         for number, ids in sorted(projects.items()):
             gcp_cross_check(rep, sorted(ids)[0] if ids else number, opts.email)
     rep.skip("Google Cloud resources outside " + ", ".join(scopes),
-             "projects in other organizations or with no organization are not searched")
+             "projects in other organizations or with no organization are not searched", failed=False)
     rep.skip("Google Cloud index freshness and coverage",
              "Cloud Asset Inventory is eventually consistent, not every resource type is searchable, and "
-             "object ACLs, deny policies and BigQuery dataset ACL entries may not appear")
+             "object ACLs, deny policies and BigQuery dataset ACL entries may not appear", failed=False)
     rep.skip("Google Cloud service account keys and other copied secrets",
-             "keys the person downloaded cannot be traced to them from IAM")
-    rep.skip("Google account itself", "whether it is suspended or deleted in Workspace or Cloud Identity is not read")
+             "keys the person downloaded cannot be traced to them from IAM", failed=False)
+    rep.skip("Google account itself", "whether it is suspended or deleted in Workspace or Cloud Identity is not read",
+             failed=False)
 
 
 def gcp_cross_check(rep, project, email):
@@ -439,12 +457,12 @@ def check_aws_user(rep, opts, name, exact):
         ", ".join(p.get("PolicyName", "?") for p in policies) or "none seen", mfa_text)
     rep.find("aws-iam-user", "high" if admin else "medium", who, "IAM user still exists (%s)" % detail,
              "An IAM user is separate from your identity provider, so disabling the work account does not touch it."
-             + hint, cmd("aws", "iam", "delete-user", "--user-name", name) + "  # only after its keys, password, "
-             "MFA, groups and policies are removed")
+             + hint, rep.aws("iam", "delete-user", "--user-name", name),
+             note="only after its keys, password, MFA, groups and policies are removed")
     if login not in (None, ABSENT):
         rep.find("aws-console-password", "high", who, "has a console password (MFA: %s)" % mfa_text,
                  "They can sign in to the AWS console with it." + hint,
-                 cmd("aws", "iam", "delete-login-profile", "--user-name", name))
+                 rep.aws("iam", "delete-login-profile", "--user-name", name))
     for key in keys:
         kid, active = key.get("AccessKeyId", ""), key.get("Status") == "Active"
         used = rep.ask("AWS access key last use", aws(opts, "iam", "get-access-key-last-used",
@@ -457,15 +475,15 @@ def check_aws_user(rep, opts, name, exact):
                      "active" if active else "inactive", kid[-4:], "?" if age is None else age, last),
                  ("A long-lived key works from anywhere until it is turned off." if active else
                   "Inactive, but it can be switched on again.") + hint,
-                 cmd("aws", "iam", *action, "--user-name", name, "--access-key-id", "KEY_ID") +
-                 "  # KEY_ID ends %s; get it with: %s" % (clean(kid[-4:]), cmd("aws", "iam", "list-access-keys",
-                                                                             "--user-name", name)))
+                 rep.aws("iam", *action, "--user-name", name, "--access-key-id", "KEY_ID"),
+                 note="KEY_ID ends %s, get it with: %s" % (
+                     clean(kid[-4:]), rep.aws("iam", "list-access-keys", "--user-name", name)))
     for row in aws_pages(rep, "AWS SSH keys", rep.ask(
             "AWS SSH keys", aws(opts, "iam", "list-ssh-public-keys", "--user-name", name), item=name), "SSHPublicKeys"):
         if row.get("Status") == "Active":
             rep.find("aws-other-credential", "medium", who, "active CodeCommit SSH key",
                      "It still pulls and pushes CodeCommit repositories." + hint,
-                     cmd("aws", "iam", "delete-ssh-public-key", "--user-name", name, "--ssh-public-key-id",
+                     rep.aws("iam", "delete-ssh-public-key", "--user-name", name, "--ssh-public-key-id",
                          row.get("SSHPublicKeyId", "?")))
     creds = rep.ask("AWS service-specific credentials",
                     aws(opts, "iam", "list-service-specific-credentials", "--user-name", name), item=name)
@@ -474,7 +492,7 @@ def check_aws_user(rep, opts, name, exact):
             rep.find("aws-other-credential", "medium", who,
                      "active service-specific credential for %s" % row.get("ServiceName", "?"),
                      "A separate password for one AWS service, not covered by key rotation." + hint,
-                     cmd("aws", "iam", "delete-service-specific-credential", "--user-name", name,
+                     rep.aws("iam", "delete-service-specific-credential", "--user-name", name,
                          "--service-specific-credential-id", row.get("ServiceSpecificCredentialId", "?")))
 
 
@@ -511,8 +529,8 @@ def check_aws_trust(rep, opts, account, names):
             rep.find("aws-trust-policy", "high", "IAM role %s (account %s)" % (role.get("RoleName", "?"), account),
                      "trust policy names %s" % (", ".join(named) or opts.email + " in a condition"),
                      "The role can still be assumed by this identity.",
-                     cmd("aws", "iam", "get-role", "--role-name", role.get("RoleName", "?")) +
-                     "  # edit the Trust policy, then aws iam update-assume-role-policy")
+                     rep.aws("iam", "get-role", "--role-name", role.get("RoleName", "?")),
+                     note="edit the Trust policy, then aws iam update-assume-role-policy")
 
 
 def check_aws_sso(rep, opts):
@@ -521,7 +539,8 @@ def check_aws_sso(rep, opts):
         return
     instances = data.get("Instances", [])
     if not instances:
-        rep.skip("AWS IAM Identity Center", "no instance visible in this region; pass --aws-region with its home region")
+        rep.skip("AWS IAM Identity Center", "no instance visible in this region; pass --aws-region with its home region",
+                 failed=False)
         return
     for inst in instances:
         arn, store = inst.get("InstanceArn", ""), inst.get("IdentityStoreId", "")
@@ -539,7 +558,7 @@ def check_aws_sso(rep, opts):
             continue
         rep.find("aws-sso-user", "medium", "Identity Center user " + found, "user still exists in the identity store",
                  "If this store is not fed by your identity provider, the person can still sign in to the access portal.",
-                 cmd("aws", "identitystore", "delete-user", "--identity-store-id", store, "--user-id", found))
+                 rep.aws("identitystore", "delete-user", "--identity-store-id", store, "--user-id", found))
         groups = {}
         memberships = aws_pages(rep, "AWS Identity Center groups", rep.ask(
             "AWS Identity Center groups", aws(opts, "identitystore", "list-group-memberships-for-member",
@@ -553,7 +572,7 @@ def check_aws_sso(rep, opts):
             groups[gid] = (info or {}).get("DisplayName", gid)
             rep.find("aws-sso-group", "low", "Identity Center group " + groups[gid], "still a member",
                      "Anything this group is assigned to, the person gets.",
-                     cmd("aws", "identitystore", "delete-group-membership", "--identity-store-id", store,
+                     rep.aws("identitystore", "delete-group-membership", "--identity-store-id", store,
                          "--membership-id", m.get("MembershipId", "?")))
         principals = [("USER", found)] + [("GROUP", g) for g in groups]
         seen, names = set(), {}
@@ -575,15 +594,15 @@ def check_aws_sso(rep, opts):
                     names[ps] = (info or {}).get("PermissionSet", {}).get("Name", ps)
                 via = "" if who_type == "USER" else " through group " + groups.get(who, who)
                 if who_type == "USER":
-                    fix = cmd("aws", "sso-admin", "delete-account-assignment", "--instance-arn", arn, "--target-id",
+                    fix = rep.aws("sso-admin", "delete-account-assignment", "--instance-arn", arn, "--target-id",
                               account, "--target-type", "AWS_ACCOUNT", "--permission-set-arn", ps,
                               "--principal-type", "USER", "--principal-id", who)
                 else:
-                    fix = "# remove the person from the group; see the group membership row for the command"
+                    fix = "# remove the person from the group, see the group membership row for the command"
                 rep.find("aws-sso-assignment", "high" if "admin" in names[ps].lower() else "medium",
                          "AWS account " + account, "permission set %s%s" % (names[ps], via),
                          "They can get credentials for this account from the access portal while they can sign in.", fix)
-    rep.skip("AWS Identity Center application assignments and live sessions", "not read")
+    rep.skip("AWS Identity Center application assignments and live sessions", "not read", failed=False)
 
 
 def check_aws(rep, opts):
@@ -604,10 +623,10 @@ def check_aws(rep, opts):
     check_aws_trust(rep, opts, account, matched + opts.username + [opts.email])
     check_aws_sso(rep, opts)
     rep.skip("AWS accounts other than %s (IAM users and trust policies)" % account,
-             "IAM is per account; run again with AWS_PROFILE set to each one")
-    rep.skip("AWS IAM users under another name", "users are matched by user name, not by tags")
+             "IAM is per account; run again with AWS_PROFILE set to each one", failed=False)
+    rep.skip("AWS IAM users under another name", "users are matched by user name, not by tags", failed=False)
     rep.skip("AWS resource policies, temporary sessions and shared or root credentials",
-             "S3, KMS and other resource policies are not read; issued sessions live until they expire")
+             "S3, KMS and other resource policies are not read; issued sessions live until they expire", failed=False)
 
 
 # ---------------------------------------------------------------- Azure / Entra
@@ -685,7 +704,7 @@ def check_azure(rep, opts):
     if listed is not None and not subs:
         rep.skip("Azure role assignments", "no enabled subscription is visible in the signed-in tenant")
     for name in other:
-        rep.skip("Azure subscriptions", "disabled, or in another tenant than the signed-in one", name)
+        rep.skip("Azure subscriptions", "disabled, or in another tenant than the signed-in one", name, failed=False)
 
     e = opts.email.replace("'", "''")
     select = "$select=id,userPrincipalName,mail,otherMails,accountEnabled,userType"
@@ -722,7 +741,7 @@ def check_azure(rep, opts):
                          "Entra directory role " + label, "held by " + upn,
                          "Directory roles control users, apps and policies for the whole tenant.",
                          cmd("az", "rest", "--method", "delete", "--url", GRAPH + "directoryRoles/%s/members/%s/$ref"
-                             % (obj.get("id"), oid)) + "  # if held through a group, remove the group membership")
+                             % (obj.get("id"), oid)), note="if held through a group, remove the group membership")
             elif kind.endswith("group"):
                 rep.find("azure-group", "low", "Entra group " + label, "%s is still a member" % upn,
                          "Groups grant app, file and Azure access.",
@@ -752,19 +771,19 @@ def check_azure(rep, opts):
         rep.find("azure-soft-deleted", "medium", "Entra deleted users, object " + oid,
                  "deleted on %s and still restorable" % str(user.get("deletedDateTime", "?"))[:10],
                  "For 30 days an administrator can restore it with the same object id, groups and roles.",
-                 cmd("az", "rest", "--method", "delete", "--url", GRAPH + "directory/deletedItems/" + oid) +
-                 "  # permanent, cannot be undone")
+                 cmd("az", "rest", "--method", "delete", "--url", GRAPH + "directory/deletedItems/" + oid),
+                 note="permanent, cannot be undone")
     az_roles(rep, subs, live, gone)
     if not live and not gone and not directory_read:
         rep.skip("Azure role assignments for this person", "the user could not be looked up, so none were listed")
     elif not live and not gone:
         rep.skip("Azure role assignments for this person",
                  "no live or soft-deleted Entra user matched; if the user was permanently deleted, leftover "
-                 "assignments cannot be found by email")
+                 "assignments cannot be found by email", failed=False)
     rep.skip("Azure subscriptions and management groups this login cannot see",
-             "only the listed subscriptions of the signed-in tenant are read")
+             "only the listed subscriptions of the signed-in tenant are read", failed=False)
     rep.skip("Azure PIM eligible roles, access policies (Key Vault), shared keys, SAS tokens and app secrets",
-             "not read")
+             "not read", failed=False)
 
 
 # ---------------------------------------------------------------- GitHub
@@ -876,6 +895,13 @@ def check_github(rep, opts):
     if rep.ask("GitHub", gh("user")) is None:
         return
     rep.checks -= 1
+    for user in opts.github_user:  # a mistyped name must not read as "has no access"
+        found = rep.ask("GitHub user lookup", gh("users/%s" % user), absent=GH_ABSENT, item=user)
+        if found is None:
+            continue
+        rep.checks -= 1  # looking the name up is not a check
+        if found is ABSENT:
+            rep.skip("GitHub user " + user, "not found on GitHub, check the spelling; nothing was verified for this name")
     orgs = opts.github_org
     if not orgs:
         listed = rep.ask("GitHub organization list", gh("user/orgs?per_page=100", True))
@@ -890,14 +916,16 @@ def check_github(rep, opts):
     if not opts.github_user:
         rep.skip("GitHub membership, teams, repositories, deploy keys and SSO credentials",
                  "no --github-user given; a work email cannot be turned into a username reliably, so only "
-                 "pending invitations to that email were checked")
+                 "pending invitations to that email were checked", failed=False)
     for org in orgs:
         check_github_org(rep, opts, org)
-    rep.skip("GitHub repositories this token cannot see", "only repositories returned to this token are read")
-    rep.skip("GitHub SAML and verified-email identity links", "they need the GraphQL API (POST), which is not allowed")
+    rep.skip("GitHub repositories this token cannot see", "only repositories returned to this token are read",
+             failed=False)
+    rep.skip("GitHub SAML and verified-email identity links", "they need the GraphQL API (POST), which is not allowed",
+             failed=False)
     rep.skip("GitHub items on the person's own account",
              "personal tokens, SSH keys, forks and authorized apps are not visible to the organization here; "
-             "secrets, webhooks and runners they know about are not traced")
+             "secrets, webhooks and runners they know about are not traced", failed=False)
 
 
 # ---------------------------------------------------------------- demo data
@@ -1034,8 +1062,8 @@ def render(result, color):
     def paint(sev):
         return "\033[%sm%s\033[0m" % (codes[sev], sev.upper()) if color else sev.upper()
 
-    def wrap(text, indent="    "):
-        return textwrap.fill(text, 80, initial_indent=indent, subsequent_indent=indent,
+    def wrap(text, indent="    ", hang=""):
+        return textwrap.fill(text, 80, initial_indent=indent, subsequent_indent=indent + hang,
                              break_long_words=False, break_on_hyphens=False)
 
     out, current = [], None
@@ -1047,8 +1075,9 @@ def render(result, color):
         if provider != current:
             current = provider
             out += ["", "== %s ==" % NAMES[provider]]
-        out += ["", "%s  %s" % (paint(f["severity"]), f["check"]), wrap(f["where"]), wrap(f["what"]),
-                wrap("Why: " + f["why"]), "    Fix: " + f["fix"]]
+        # where and what hold cloud text: their wrapped lines hang deeper, so none can pose as "Fix:"
+        out += ["", "%s  %s" % (paint(f["severity"]), f["check"]), wrap(f["where"], hang="  "),
+                wrap(f["what"], hang="  "), wrap("Why: " + f["why"]), "    Fix: " + f["fix"].replace("\n", "\n    ")]
     if result["not_checked"]:
         out += ["", "== NOT CHECKED =="]
         for row in result["not_checked"]:
@@ -1090,7 +1119,8 @@ def parse_args(argv):
     p.add_argument("--max-repos", type=int, default=500)
     p.add_argument("--demo", action="store_true")
     p.add_argument("--json", action="store_true")
-    p.add_argument("--fail-on", choices=list(RANK))
+    p.add_argument("--fail-on", choices=list(RANK),
+                   help="exit 1 on a finding at or above this, 3 if none but something could not be checked")
     opts = p.parse_args(argv)
     opts.only = [x.strip() for x in opts.only.split(",")] if opts.only else list(PROVIDERS)
     if not set(opts.only) <= set(PROVIDERS):
@@ -1105,11 +1135,16 @@ def parse_args(argv):
 
 
 def scan(opts, runner):
-    rep = Report(runner)
+    tail = []
+    if not opts.demo:
+        profile = os.environ.get("AWS_PROFILE")
+        tail += ["--profile", profile] if profile else []
+        tail += ["--region", opts.aws_region] if opts.aws_region else []
+    rep = Report(runner, tail)
     checks = {"gcp": check_gcp, "aws": check_aws, "azure": check_azure, "github": check_github}
     for name in PROVIDERS:
         if name not in opts.only:
-            rep.skip(NAMES[name], "left out by --only")
+            rep.skip(NAMES[name], "left out by --only", failed=False)
             continue
         try:
             checks[name](rep, opts)
@@ -1117,6 +1152,7 @@ def scan(opts, runner):
             rep.skip(NAMES[name], "stopped early on an unexpected response (%s)" % type(e).__name__)
     result = {"tool": TOOL, "version": VERSION, "demo": opts.demo, "findings": ordered(rep.findings),
               "not_checked": rep.not_checked()}
+    opts.failed = rep.failed
     return result, rep.checks
 
 
@@ -1138,6 +1174,8 @@ def main(argv=None):
         return 2
     if opts.fail_on and any(RANK[f["severity"]] <= RANK[opts.fail_on] for f in result["findings"]):
         return 1
+    if opts.fail_on and opts.failed:
+        return 3
     return 0
 
 

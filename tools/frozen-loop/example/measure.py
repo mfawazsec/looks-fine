@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["fastapi", "uvicorn"]
+# dependencies = ["fastapi>=0.168.4,<0.169", "uvicorn>=0.58.0,<0.59"]
 # ///
 """Measure app.py three ways: liveness-style probes during one slow request, and
 whether two requests sent at the same moment corrupt each other.
@@ -217,7 +217,7 @@ def main():
     } for mode in MODES}
     document = {
         "demo_data": True,
-        "measured_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+        "measured_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "environment": {
             "machine": machine(),
             "python": platform.python_version(),

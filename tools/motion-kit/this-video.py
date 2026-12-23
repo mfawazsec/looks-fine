@@ -1,5 +1,5 @@
 # /// script
-# dependencies = ["skia-python"]
+# dependencies = ["skia-python>=144.1,<145; python_version >= '3.10'", "skia-python<145; python_version < '3.10'"]
 # ///
 import math, re; from kit import *
 T, B, C, D, E, F, HUES = 17.0, 2.6, 6.2, 9.2, 13.8, 16.35, (HOT, SUN, PINK, LILAC, SKY, OK)
